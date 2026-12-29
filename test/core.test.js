@@ -83,13 +83,16 @@ test('days off that become holidays stop being charged', () => {
   assert.deepEqual(c.balance(s, 2027).used, { natural: 0, working: 0 });
 });
 
-test('streak and progress', () => {
+test('streak and workload', () => {
   const s = make(['2027-10-11']);
   const cal = c.createCalendar(s);
   assert.deepEqual(c.streak(cal, '2027-10-11'), { start: '2027-10-09', end: '2027-10-12', length: 4 });
   assert.equal(c.streak(cal, '2027-10-13'), null);
-  const p = c.progress(cal, '2027-10-01', '2027-10-31', '2027-10-13');
-  assert.deepEqual([p.done, p.total, p.days], [6, 19, 31]);
+  // 21 weekdays in October: one day off and one public holiday are unplugged.
+  const p = c.workload(cal, '2027-10-01', '2027-10-31');
+  assert.deepEqual([p.plugged, p.total, p.ratio], [19, 21, 19 / 21]);
+  const all = c.workload(cal, '2027-10-01', '2027-10-31', true);
+  assert.deepEqual([all.plugged, all.total], [19, 31]);
 });
 
 test('imports JSON, fenced JSON and CSV', () => {

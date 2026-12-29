@@ -6,11 +6,11 @@ A small self-hosted PWA that keeps two counts at once, calendar days and working
 
 | Month | Pulling a cable | Year |
 |---|---|---|
-| ![Month view](docs/month.png) | ![Unplugging a day](docs/unplug.png) | ![Year view](docs/year.png) |
+| ![Month view](public/screenshots/month.png) | ![Unplugging a day](public/screenshots/unplug.png) | ![Year view](public/screenshots/year.png) |
 
 - Tap a cable to take the day off, or drag to pull several.
 - See what it costs, what is left and how many days in a row you get before saving.
-- Every cable ends in the WORK unit, whose LED bar shows how much of your working year is done. Tap it for the month.
+- Every cable ends in the WORK unit, whose LED bar shows the share of days you work, in the year or the month. Flip its switch to count weekends too.
 - English and Spanish. Installable, and readable offline.
 - No dependencies, no build step, no tracking. One container, one JSON file.
 
@@ -35,7 +35,7 @@ The built-in login stays on in both cases, because the port is still open on you
 
 ## Add your holidays
 
-Go to **Settings → Import a calendar**. Write your town, copy the request, give it to any AI assistant with web search and paste its answer back. You see the list before anything is saved. Check it: assistants do get dates wrong.
+Go to **Settings → Import the holidays**. Write your town, copy the request, give it to any AI assistant with web search and paste its answer back. You see the list before anything is saved. Check it: assistants do get dates wrong.
 
 You can also write the file yourself. See [`examples/`](examples).
 

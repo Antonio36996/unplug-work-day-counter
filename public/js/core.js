@@ -137,18 +137,18 @@ export function balance(state, year, cal = createCalendar(state)) {
   };
 }
 
-/** Plugged-in days between two dates: how many there are and how many are already behind `today`. */
-export function progress(cal, from, to, today) {
-  let done = 0;
+/**
+ * How many days between two dates are plugged in, past or future alike. Public holidays count as
+ * unplugged; rest days (weekends) only enter the total when `restDays` is set.
+ */
+export function workload(cal, from, to, restDays = false) {
+  let plugged = 0;
   let total = 0;
-  let days = 0;
   for (const d of range(from, to)) {
-    days++;
-    if (!cal.isPlugged(d)) continue;
-    total++;
-    if (d < today) done++;
+    if (restDays || !cal.isRestWeekday(d)) total++;
+    if (cal.isPlugged(d)) plugged++;
   }
-  return { done, total, days, ratio: total ? done / total : 0 };
+  return { plugged, total, ratio: total ? plugged / total : 0 };
 }
 
 /** The unbroken run of cable-free days around `date`, or null if that day is plugged in. */

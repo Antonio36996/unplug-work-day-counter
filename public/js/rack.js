@@ -134,8 +134,8 @@ export function monthSvg({ year, month, cal, today, loose, covered, work }) {
   return svg(bottom + DEVICE, body);
 }
 
-/** The rack unit every cable ends in, with a LED bar showing how much of the year is behind you. */
-function workDevice(y, { ratio, label, scope }, color) {
+/** The rack unit every cable ends in, with a LED bar showing the share of days that are plugged in. */
+function workDevice(y, { ratio, label, scope, restDays }, color) {
   const LEDS = 36;
   const lit = Math.round(ratio * LEDS);
   let s = unit(y, DEVICE) + rect(12, y + 5, 366, 8, '#090b0c');
@@ -149,7 +149,11 @@ function workDevice(y, { ratio, label, scope }, color) {
     s += rect(35.5 + i * 8.9, y + 44.5, 6.6, 12, c, `rx="1" opacity="${i < lit ? 1 : 0.17}"`);
   }
   s += text(195, y + 74, 12, label, '#aeb7b4');
-  return `<g id="work" role="button" tabindex="0" aria-label="${esc(`${t('work')}: ${Math.round(ratio * 100)}%, ${label}. ${t('workToggle')}`)}">${s}</g>`;
+  return `<g id="work" role="button" tabindex="0" aria-label="${esc(`${t('work')}: ${Math.round(ratio * 100)}%, ${label}. ${t('workToggle')}`)}">${s}</g>
+    <g id="work-rest" role="switch" tabindex="0" aria-checked="${restDays}" aria-label="${esc(t('workRestToggle'))}">${rect(180, y + 13, 122, 26, 'transparent')}
+      ${text(258, y + 34, 11, t('workRest'), restDays ? '#dfe4e2' : '#aeb7b4', 'text-anchor="end"')}
+      ${rect(265, y + 23, 30, 14, C.hole, 'rx="2" stroke="#7c8785" stroke-width="1"')}
+      ${rect(restDays ? 280.5 : 267.5, y + 25, 12, 10, restDays ? color : '#7c8785', 'rx="1"')}</g>`;
 }
 
 export function yearSvg({ year, cal, today, covered }) {
