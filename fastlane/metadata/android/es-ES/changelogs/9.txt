@@ -1,0 +1,1 @@
+Los widgets dicen qué son sus números: los días que quedan.

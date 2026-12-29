@@ -1,0 +1,1 @@
+La vista del año dice conectado y desconectado.

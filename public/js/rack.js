@@ -1,3 +1,4 @@
+// Unplug, by Antonio36996. SPDX-License-Identifier: AGPL-3.0-only. Additional terms: NOTICE.md
 // Draws the patch panels. Everything is plain SVG built from the calendar.
 import { addDays, daysInMonth, iso, weekday } from './core.js';
 import { longDate, monthShort, t, weekLetters } from './i18n.js';
@@ -28,7 +29,7 @@ const svg = (h, body, attrs = '') => `<svg viewBox="${X0} 0 374 ${h}" ${attrs}>$
  * Months own the colours, so days differ by the shape of their label: solid for work, just an
  * outline for time off, striped for public holidays and faded for rest days.
  */
-const labelKind = (cal, date, covered) =>
+export const labelKind = (cal, date, covered) =>
   cal.holiday(date) ? 'holiday' : cal.isOff(date) || covered.has(date) ? 'off' : cal.isRestWeekday(date) ? 'rest' : 'on';
 
 function label(x, y, day, kind) {
@@ -190,6 +191,15 @@ const counter = (x, label, n, fill, anchor, drop = 0) => `<text x="${x}" y="${84
 const phrase = (x, key, n, fill, anchor) => `<text x="${x}" y="84" font-size="13" fill="${n < 0 ? '#ff8d72' : fill}" text-anchor="${anchor}">${esc(t(key, { n })).replace(String(n), `<tspan font-size="27">${n}</tspan>`)}</text>`;
 
 const MAX_LEDS = 60; // longer allowances share one LED between several days
+
+/** For the widgets, one letter per LED: working day left, natural one left, over (working but not natural) or spent. */
+export function ledsOf(max, left) {
+  const leds = Math.min(max, MAX_LEDS);
+  return Array.from({ length: leds }, (_, i) => {
+    const day = (i + 1) * max / leds;
+    return day <= Math.min(left.working, left.natural) ? 'w' : day <= left.natural ? 'n' : day <= left.working ? 'o' : '.';
+  }).join('');
+}
 
 /**
  * The unit that shows what is left to unplug, one numbered LED per calendar day of the allowance.

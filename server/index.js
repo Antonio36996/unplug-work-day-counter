@@ -1,3 +1,4 @@
+// Unplug, by Antonio36996. SPDX-License-Identifier: AGPL-3.0-only. Additional terms: NOTICE.md
 import { createApp } from './app.js';
 import { createAuth } from './auth.js';
 import { loadSecret, openDevices, openStore } from './store.js';

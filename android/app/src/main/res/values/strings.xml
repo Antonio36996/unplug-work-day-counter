@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Unplug</string>
+    <string name="widget_bar">Time off</string>
+    <string name="widget_bar_help">The days you have left</string>
+    <string name="widget_week">Week</string>
+    <string name="widget_week_help">This week\'s ports and the days you have left</string>
+    <string name="widget_port">Today</string>
+    <string name="widget_port_help">Today\'s port, plugged in or not</string>
+    <string name="widget_empty">Open Unplug to see your days here</string>
+
     <color name="panel">#22272a</color>
     <!-- The same as the rack in styles.css -->
     <color name="rack">#8fa3a0</color>

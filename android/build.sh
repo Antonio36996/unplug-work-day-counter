@@ -1,4 +1,5 @@
 #!/bin/bash
+# Unplug, by Antonio36996. SPDX-License-Identifier: AGPL-3.0-only. Additional terms: NOTICE.md
 # Builds and signs the APK without Gradle, with the Debian tools and Google's android.jar and r8.jar.
 # Handy on ARM machines, for which Google ships no build tools. Everywhere else: gradle assembleRelease
 set -euo pipefail

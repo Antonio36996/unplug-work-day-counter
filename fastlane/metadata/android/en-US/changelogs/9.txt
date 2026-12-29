@@ -1,0 +1,1 @@
+The widgets say what their numbers are: days left.

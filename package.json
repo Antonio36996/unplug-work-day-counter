@@ -4,7 +4,7 @@
   "description": "Self-hosted PWA that tracks your holidays as a patch panel: cable in = work, cable out = day off.",
   "type": "module",
   "private": true,
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "engines": { "node": ">=18" },
   "scripts": {
     "start": "node server/index.js",

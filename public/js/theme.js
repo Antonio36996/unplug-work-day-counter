@@ -1,3 +1,4 @@
+// Unplug, by Antonio36996. SPDX-License-Identifier: AGPL-3.0-only. Additional terms: NOTICE.md
 // Runs before anything is drawn, so that the page never flashes in the wrong colours. The choice belongs
 // to this device and is not synced. The colours are in styles.css; data-look says which set to use.
 (() => {

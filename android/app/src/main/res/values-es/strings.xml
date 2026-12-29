@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_bar">Vacaciones</string>
+    <string name="widget_bar_help">Los días que te quedan</string>
+    <string name="widget_week">Semana</string>
+    <string name="widget_week_help">Los puertos de esta semana y los días que te quedan</string>
+    <string name="widget_port">Hoy</string>
+    <string name="widget_port_help">El puerto de hoy, conectado o desconectado</string>
+    <string name="widget_empty">Abre Unplug para ver aquí tus días</string>
+</resources>

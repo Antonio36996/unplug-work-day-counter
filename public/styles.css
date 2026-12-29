@@ -1,7 +1,8 @@
+/* Unplug, by Antonio36996. SPDX-License-Identifier: AGPL-3.0-only. Additional terms: NOTICE.md */
 @font-face { font-family: B612; src: url(/fonts/B612-Regular.ttf); font-weight: 400; font-display: swap; }
 @font-face { font-family: B612; src: url(/fonts/B612-Bold.ttf); font-weight: 700; font-display: swap; }
 
-:root {
+:root, [data-look=light] {
   color-scheme: only light; /* "only", or some browsers darken it on their own */
   --amber: #ffd84a; --coral: #f2694c; --lcd: #b9d84c; --lcd-ink: #1f2a10; --ink: #161616;
   --rail-w: 2.05%;
@@ -25,7 +26,7 @@
 }
 [data-look=oled] {
   color-scheme: dark;
-  --rack: #000; --on-rack: #b4bcb9; --rail: #0b0e0e; --slot: #1d2322; --beyond: #000;
+  --rack: #000000; --on-rack: #b4bcb9; --rail: #0b0e0e; --slot: #1d2322; --beyond: #000;
   --unit-edge: #2a3032; --unit-top: #14181a; --unit: #0f1213; --panel: #14181a; --strap: #2a3032; --strap-lock: #59625f;
   --comb: #2b3234; --comb-gap: #14181a;
   --paper: #e6e8e1; --tab: #39424a; --tab-ink: #f4f4ee; --rest: #1d2224; --rest-ink: #8a9390;
@@ -143,6 +144,8 @@ svg [role=button], svg [role=switch] { cursor: pointer; }
 .holidays button { width: 44px; height: 44px; background: none; font-size: 20px; }
 .preview li { min-height: 36px; }
 .devices li { grid-template-columns: 1fr auto; padding: 6px 0; overflow-wrap: anywhere; }
+.about { padding: 14px 8px 8px; text-align: center; font-size: 14px; }
+.about a { display: inline-block; padding: 8px; color: inherit; }
 .divider { font-size: 18px; margin: 22px 8px 8px; }
 summary { min-height: 44px; display: flex; align-items: center; gap: 8px; cursor: pointer; }
 summary::before { content: "+"; width: 22px; line-height: 22px; text-align: center; background: var(--btn); color: var(--btn-ink); border-radius: 2px; }

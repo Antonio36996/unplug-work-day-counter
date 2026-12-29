@@ -1,3 +1,4 @@
+// Unplug, by Antonio36996. SPDX-License-Identifier: AGPL-3.0-only. Additional terms: NOTICE.md
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 
 const COOKIE = 'unplug_session';

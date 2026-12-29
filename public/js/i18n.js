@@ -1,3 +1,4 @@
+// Unplug, by Antonio36996. SPDX-License-Identifier: AGPL-3.0-only. Additional terms: NOTICE.md
 const plural = (n, one, many) => `${n} ${Math.abs(n) === 1 ? one : many}`;
 
 const en = {
@@ -5,6 +6,7 @@ const en = {
   'left': '{working} working and {natural} calendar days left in {year}',
   'meter': 'TIME OFF', 'meterYear': 'TIME OFF {year}', 'meter.working': '{n} working left', 'meter.natural': '{n} calendar left',
   'spends': 'uses {working} working, {natural} calendar', 'recovers': 'gives back {working} working, {natural} calendar',
+  'widget.back': ({ days, date }) => (days === 1 ? 'back tomorrow' : `back on ${date}`),
   'next': (n) => (n === 1 ? 'next one: tomorrow' : `next one in ${n} days`),
   'days': (n) => plural(n, 'day', 'days'),
   'cost': ({ natural, working }) => `${natural} calendar, ${working} working`,
@@ -22,6 +24,7 @@ const en = {
   'offline': (n) => (n ? `Offline: ${plural(n, 'change', 'changes')} waiting` : 'Offline'), 'saved': 'Saved', 'copied': 'Copied',
   'period.title': 'Fix this period', 'period.help': 'The app counts {natural} calendar and {working} working. If your company counted it differently, write their numbers here. Changing the days of this period clears the correction.',
   'period.corrected': 'corrected', 'period.natural': 'Calendar days', 'period.working': 'Working days', 'period.reset': 'Use the app’s count', 'save': 'Save',
+  'about': 'Unplug, by {author}', 'about.source': 'Free software: source code and licence',
   'look': 'Look', 'look.auto': 'Automatic', 'look.light': 'Light', 'look.dark': 'Dark', 'look.oled': 'OLED', 'look.help': 'Automatic is light or dark, like the device. Each device keeps its own.',
   'set.language': 'Language', 'set.auto': 'Same as the device',
   'set.counting': 'Counting', 'set.countingHelp': 'Choose how calendar days are charged. Working days are always the cables you pull.',
@@ -85,23 +88,25 @@ const es = {
   'meter.natural': ({ n }) => (n === 1 ? 'Queda 1 natural' : `Quedan ${n} naturales`),
   'spends': ({ working, natural }) => `gasta ${plural(working, 'laborable', 'laborables')}, ${plural(natural, 'natural', 'naturales')}`,
   'recovers': ({ working, natural }) => `recuperas ${plural(working, 'laborable', 'laborables')}, ${plural(natural, 'natural', 'naturales')}`,
+  'widget.back': ({ days, date }) => (days === 1 ? 'vuelves mañana' : `vuelves el ${date}`),
   'next': (n) => (n === 1 ? 'la próxima, mañana' : `próxima en ${n} días`),
   'days': (n) => plural(n, 'día', 'días'),
   'cost': ({ natural, working }) => `${plural(natural, 'natural', 'naturales')}, ${plural(working, 'laborable', 'laborables')}`,
   'over': 'Te pasas: {natural} naturales, {working} laborables',
-  'streak': ({ length, from, to }) => (length === 1 ? `1 día sin cable: ${from}` : `${length} días seguidos sin cable: ${from} a ${to}`),
+  'streak': ({ length, from, to }) => (length === 1 ? `1 día desconectado: ${from}` : `${length} días seguidos desconectado: ${from} a ${to}`),
   'legend.off': 'vacaciones', 'legend.holiday': 'fiesta', 'legend.rest': 'finde',
   'year': 'Año', 'settings': 'Ajustes', 'cancel': 'Cancelar', 'backMonth': 'Volver al mes', 'goToday': 'Ir a hoy',
   'unplugN': (n) => `Desconectar ${plural(n, 'día', 'días')}`, 'plugN': (n) => `Conectar ${plural(n, 'día', 'días')}`, 'saveChanges': 'Guardar cambios',
   'hint': 'Toca un cable para soltarlo. Desliza para cambiar de mes.', 'hintEdit': 'Desliza por más puertos para hacer varios a la vez.', 'prev': 'Anterior', 'following': 'Siguiente',
   'work': 'TRABAJO', 'workYear': '{plugged} de {total} días de {year}', 'workMonth': '{plugged} de {total} días de este mes', 'workToggle': 'Cambiar entre el año y este mes', 'workRest': 'con findes', 'workRestToggle': 'Contar también los findes',
-  'yearTitle': 'AÑO {year}', 'yearNote': 'días con cable cada mes', 'plugged': 'Con cable', 'unplugged': 'Sin cable', 'free': 'no gasta vacaciones',
+  'yearTitle': 'AÑO {year}', 'yearNote': 'días conectados cada mes', 'plugged': 'Conectado', 'unplugged': 'Desconectado', 'free': 'no gasta vacaciones',
   'noCalendar': 'Faltan los festivos de {year}. Añádelos',
   'state.on': 'conectado, trabajas', 'state.off': 'vacaciones, desconectado', 'state.holiday': 'fiesta', 'state.rest': 'descanso', 'today': 'hoy',
   'login.title': '¿QUIÉN ES?', 'login.password': 'Contraseña', 'login.enter': 'Conectar', 'logout': 'Cerrar sesión',
   'offline': (n) => (n ? `Sin conexión: ${plural(n, 'cambio pendiente', 'cambios pendientes')}` : 'Sin conexión'), 'saved': 'Guardado', 'copied': 'Copiado',
   'period.title': 'Corregir este período', 'period.help': 'La app cuenta {natural} naturales y {working} laborables. Si tu empresa lo ha contado de otra forma, pon aquí sus números. Si cambias los días de este período, la corrección se borra.',
   'period.corrected': 'corregido', 'period.natural': 'Días naturales', 'period.working': 'Días laborables', 'period.reset': 'Usar la cuenta de la app', 'save': 'Guardar',
+  'about': 'Unplug, de {author}', 'about.source': 'Software libre: código y licencia',
   'look': 'Aspecto', 'look.auto': 'Automático', 'look.light': 'Claro', 'look.dark': 'Oscuro', 'look.oled': 'OLED', 'look.help': 'Automático es claro u oscuro, como el dispositivo. Cada dispositivo guarda el suyo.',
   'set.language': 'Idioma', 'set.auto': 'El del dispositivo',
   'set.counting': 'Cómo se cuenta', 'set.countingHelp': 'Elige cómo se gastan los naturales. Los laborables son siempre los cables que sueltas.',
@@ -181,5 +186,7 @@ export const weekLetters = () => [...dict.week];
 export const monthTitle = (year, month) => `${capital(format(`${year}-${String(month).padStart(2, '0')}-01`, { month: 'long' }))} ${year}`;
 export const monthShort = (month) => format(`2027-${String(month).padStart(2, '0')}-01`, { month: 'short' }).slice(0, 3).toUpperCase();
 export const shortDate = (date) => format(date, { day: 'numeric', month: 'short' });
+/** "Monday 4" when it is less than a week away, "4 Jan" later. */
+export const backDate = (date, days) => (days < 7 ? `${format(date, { weekday: 'long' })} ${+date.slice(8)}` : shortDate(date));
 export const longDate = (date) => capital(format(date, { weekday: 'long', day: 'numeric', month: 'long' }));
 export const listDate = (date) => capital(format(date, { weekday: 'short', day: 'numeric', month: 'short' }));

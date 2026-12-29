@@ -1,3 +1,4 @@
+// Unplug, by Antonio36996. SPDX-License-Identifier: AGPL-3.0-only. Additional terms: NOTICE.md
 // Pure day-counting and validation logic, shared by the browser, the server and the tests.
 // Dates are always 'YYYY-MM-DD' strings and all arithmetic is done in UTC to dodge DST.
 

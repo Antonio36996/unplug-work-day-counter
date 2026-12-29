@@ -1,0 +1,1 @@
+Three widgets for the home screen: the days left, your week and today.

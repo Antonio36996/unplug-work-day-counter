@@ -1,3 +1,4 @@
+// Unplug, by Antonio36996. SPDX-License-Identifier: AGPL-3.0-only. Additional terms: NOTICE.md
 // The bridge to the Android app, or null in a browser. The app makes the requests itself, so the
 // password and the Access keys stay encrypted on its side and never reach this page.
 const bridge = globalThis.UnplugAndroid;
@@ -23,6 +24,7 @@ const ask = (start) => new Promise((resolve, reject) => {
 export const android = bridge ? {
   load: () => JSON.parse(bridge.load() || 'null'),
   save: (data) => bridge.save(JSON.stringify(data)),
+  widgets: (data) => bridge.widgets(JSON.stringify(data)),
   /** { url, clientId } of the saved server, or null. */
   server: () => JSON.parse(bridge.server() || 'null'),
   sync: (body) => ask((id) => bridge.sync(id, JSON.stringify(body))),

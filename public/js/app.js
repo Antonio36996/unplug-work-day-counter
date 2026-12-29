@@ -1,16 +1,19 @@
+// Unplug, by Antonio36996. SPDX-License-Identifier: AGPL-3.0-only. Additional terms: NOTICE.md
 import {
   BACKUP_FORMAT, CALENDAR_FORMAT, COUNTING_MODES, SCOPES,
-  applyDays, balance, createCalendar, defaultState, diffDays, iso, isDate, parseCalendarFile, periods, workload, range, streak, yearOf, daysInMonth,
+  applyDays, balance, createCalendar, defaultState, iso, isDate, parseCalendarFile, periods, workload, range, streak, yearOf, daysInMonth,
 } from './core.js';
 import { listDate, longDate, monthTitle, setLanguage, shortDate, t, weekLetters } from './i18n.js';
 import { android } from './android.js';
 import { allowanceSvg, monthSvg, workSvg, yearMeterSvg, yearSvg } from './rack.js';
 import { createSync } from './sync.js';
+import { countdown, lookColors, widgetData } from './widgets.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const app = $('#app');
 const dialog = $('#dialog');
 const STORE = 'unplug-data';
+const SOURCE = 'https://github.com/Antonio36996/unplug-work-day-counter'; // changed the code? Link yours too: see NOTICE.md
 const { unplugLook } = globalThis; // theme.js
 
 let state = null;
@@ -73,9 +76,13 @@ function change(op, message = t('saved')) {
   if (message) toast(message);
   return true;
 }
+let widgetTimer;
 function show(next) {
   state = next;
   setLanguage(state.settings.language);
+  if (!android) return;
+  clearTimeout(widgetTimer);
+  widgetTimer = setTimeout(() => android.widgets({ ...widgetData(state, localToday()), looks: lookColors() }), 300); // after drawing
 }
 
 /** Something arrived from the server, or the connection changed. */
@@ -229,7 +236,7 @@ function meter(next, add, remove) {
   const before = balance(state, year).left.natural;
   const cost = add.length || remove.length ? pendingCost(next, add, remove) : null;
   const free = cost && !cost.natural && !cost.working;
-  const note = free ? t('free') : cost ? t(cost.back ? 'recovers' : 'spends', cost) : countdown();
+  const note = free ? t('free') : cost ? t(cost.back ? 'recovers' : 'spends', cost) : countdown(state, localToday());
   return `<div class="meter" aria-live="polite"><p class="visually-hidden">${t('left', { ...left, year })}. ${note}</p>
     ${allowanceSvg({ max: allowance.natural, left, before, title: t(cost ? 'meter' : 'meterYear', { year }), note, accent: cost && !cost.back })}</div>`;
 }
@@ -247,14 +254,6 @@ function pendingCost(next, add, remove) {
   const working = after.working - before.working;
   const back = natural <= 0 && working <= 0;
   return back ? { back, natural: -natural, working: -working } : { back, natural, working };
-}
-
-/** How long until the next day off; nothing while you are already off or have none planned. */
-function countdown() {
-  const today = localToday();
-  const cal = createCalendar(state);
-  const next = cal.isOff(today) ? null : state.daysOff.find((d) => d > today && cal.isOff(d));
-  return next ? t('next', diffDays(today, next)) : '';
 }
 
 function editTags(next, cal, add, remove) {
@@ -577,7 +576,8 @@ function renderSettings() {
   <section class="card"><h2>${t('set.backup')}</h2><p>${t('set.backupHelp')}</p>
     <div class="two"><button class="btn" id="backup">${t('set.download')}</button><button class="btn plain" id="restore">${t('set.restore')}</button></div></section>
   ${android ? serverCard() : `<section class="card" id="devices">${devicesCard()}</section>
-  <section class="card"><button class="btn plain" id="logout">${t('logout')}</button></section>`}</fieldset>`;
+  <section class="card"><button class="btn plain" id="logout">${t('logout')}</button></section>`}
+  <p class="about">${t('about', { author: 'Antonio36996' })}<br><a href="${SOURCE}" target="_blank" rel="noopener">${t('about.source')}</a></p></fieldset>`;
   if (!android) loadDevices().catch(() => {}); // an ended session is noticed by the sync
 }
 

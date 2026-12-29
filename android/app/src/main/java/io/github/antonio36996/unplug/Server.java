@@ -1,3 +1,4 @@
+// Unplug, by Antonio36996. SPDX-License-Identifier: AGPL-3.0-only. Additional terms: NOTICE.md
 package io.github.antonio36996.unplug;
 
 import java.io.ByteArrayOutputStream;

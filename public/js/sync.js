@@ -1,3 +1,4 @@
+// Unplug, by Antonio36996. SPDX-License-Identifier: AGPL-3.0-only. Additional terms: NOTICE.md
 // Works on this device first and tells the server afterwards.
 //
 //   what you see = last state from the server + changes it has not confirmed yet

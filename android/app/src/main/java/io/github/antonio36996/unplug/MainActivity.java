@@ -1,3 +1,4 @@
+// Unplug, by Antonio36996. SPDX-License-Identifier: AGPL-3.0-only. Additional terms: NOTICE.md
 package io.github.antonio36996.unplug;
 
 import android.app.Activity;
@@ -58,7 +59,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle saved) {
-        look = getPreferences(MODE_PRIVATE).getString("look", "auto");
+        look = Widget.preferences(this).getString("look", "auto");
         setTheme(isDark() ? R.style.Dark : R.style.Light);
         super.onCreate(saved);
         vault = new Vault(this);
@@ -115,11 +116,12 @@ public final class MainActivity extends Activity {
     public void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
         paint();
+        Widget.refresh(this);
         web.evaluateJavascript("window.unplugNight && unplugNight(" + isNight() + ")", null);
     }
 
     private boolean isNight() {
-        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        return Widget.isNight(this);
     }
 
     private boolean isDark() {
@@ -190,6 +192,11 @@ public final class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void widgets(String json) throws IOException {
+            Widget.save(MainActivity.this, json);
+        }
+
+        @JavascriptInterface
         public boolean night() {
             return isNight();
         }
@@ -199,8 +206,9 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (choice.equals(look)) return;
                 look = choice;
-                getPreferences(MODE_PRIVATE).edit().putString("look", choice).apply();
+                Widget.preferences(MainActivity.this).edit().putString("look", choice).apply();
                 paint();
+                Widget.refresh(MainActivity.this);
             });
         }
 
@@ -351,7 +359,14 @@ public final class MainActivity extends Activity {
 
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-            return !HOST.equals(request.getUrl().getHost());
+            Uri uri = request.getUrl();
+            if (HOST.equals(uri.getHost())) return false;
+            if (request.hasGesture() && "https".equals(uri.getScheme())) {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                } catch (ActivityNotFoundException e) { /* no browser */ }
+            }
+            return true;
         }
     }
 

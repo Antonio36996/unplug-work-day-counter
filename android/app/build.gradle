@@ -2,7 +2,7 @@ plugins {
     id 'com.android.application'
 }
 
-// No dependencies: the app is a WebView around ../../public plus three Java classes.
+// No dependencies: the app is a WebView around ../../public plus five Java classes.
 android {
     namespace 'io.github.antonio36996.unplug'
     compileSdk 34
@@ -11,8 +11,8 @@ android {
         applicationId 'io.github.antonio36996.unplug'
         minSdk 26
         targetSdk 34
-        versionCode 6
-        versionName '1.0.5'
+        versionCode 10
+        versionName '1.1.2'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_11

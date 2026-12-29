@@ -1,0 +1,1 @@
+Tres widgets para la pantalla de inicio: los días que quedan, tu semana y hoy.

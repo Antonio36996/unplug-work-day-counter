@@ -16,6 +16,10 @@ A small self-hosted PWA that keeps two counts at once, calendar days and working
 |---|---|---|
 | ![Month view in the dark look](public/screenshots/dark.png) | ![Month view in the OLED look, on pure black](public/screenshots/oled.png) | ![Year view in the OLED look](public/screenshots/oled-year.png) |
 
+Widgets for the Android home screen:
+
+<img src="public/screenshots/widgets.png" width="600" alt="Three widgets: days left, this week's ports and today's port">
+
 - Swipe to change month. Tap a cable to take the day off, then slide over others to pull several.
 - See what it costs, what is left and how many days in a row you get before saving.
 - Every cable ends in the WORK unit, whose LED bar shows the share of days you work, in the year or the month. Flip its switch to count weekends too.
@@ -47,7 +51,7 @@ The built-in login stays on in both cases, because the port is still open on you
 
 ## Android app
 
-The app carries the whole interface inside. On its own it keeps everything on the phone and asks for nothing. If you run a server, connect it in **Settings → Server** to see the same data everywhere. The password and keys are encrypted with the phone's keystore. Plain `http` is only accepted for private addresses.
+The app carries the whole interface inside. On its own it keeps everything on the phone and asks for nothing. If you run a server, connect it in **Settings → Server** to see the same data everywhere. Three home screen widgets show the days left, this week's ports or just today's. The password and keys are encrypted with the phone's keystore. Plain `http` is only accepted for private addresses.
 
 Behind Cloudflare Access, the app gets in with a service token:
 
@@ -111,8 +115,13 @@ APP_PASSWORD=development npm start
 npm test
 ```
 
-`public/js/core.js` holds the counting rules, the changes and their validation, shared by browser and server. `public/js/sync.js` is the offline queue behind `POST /api/sync`. `public/js/rack.js` draws the panels, and `public/js/theme.js` picks one of the sets of colours in `public/styles.css`. `android/` is a WebView around `public/` plus the requests, in three Java classes without dependencies.
+`public/js/core.js` holds the counting rules, the changes and their validation, shared by browser and server. `public/js/sync.js` is the offline queue behind `POST /api/sync`. `public/js/rack.js` draws the panels, and `public/js/theme.js` picks one of the sets of colours in `public/styles.css`. `android/` is a WebView around `public/` plus the requests, and the widgets, in five Java classes without dependencies.
 
 ## License
 
-[MIT](LICENSE). The B612 typeface is under the [SIL Open Font License](public/fonts/OFL.txt).
+Unplug, by [Antonio36996](https://github.com/Antonio36996). You may use it, change it and share it, also commercially, if you keep the credit and share your changes under the same terms.
+
+- **Code:** [AGPL-3.0](LICENSE), with the attribution terms in [NOTICE.md](NOTICE.md).
+- **Visual design** (icons, screenshots, pictures): [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt).
+- **Name and logo:** not licensed for other products.
+- **B612 typeface:** [SIL Open Font License](public/fonts/OFL.txt).
