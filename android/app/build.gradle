@@ -1,0 +1,30 @@
+plugins {
+    id 'com.android.application'
+}
+
+// No dependencies: the app is a WebView around ../../public plus three Java classes.
+android {
+    namespace 'io.github.antonio36996.unplug'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'io.github.antonio36996.unplug'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0.0'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+    sourceSets {
+        main.assets.srcDirs = ['../../public']
+    }
+    androidResources {
+        ignoreAssetsPattern '!screenshots:!sw.js'
+    }
+    dependenciesInfo {
+        includeInApk = false // a blob only Google can read
+    }
+}

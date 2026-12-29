@@ -2,13 +2,11 @@ import http from 'node:http';
 import path from 'node:path';
 import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import {
-  BACKUP_FORMAT, ValidationError, applyDays, periods, pruneOverrides,
-  validCalendar, validDates, validOverride, validSettings, validState, validYear,
-} from '../public/js/core.js';
+import { BACKUP_FORMAT, ValidationError, applyOp } from '../public/js/core.js';
 
 const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url));
 const MAX_BODY = 512 * 1024;
+const MAX_OPS = 200;
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ttf': 'font/ttf', '.txt': 'text/plain; charset=utf-8',
@@ -25,43 +23,46 @@ class HttpError extends Error {
 }
 
 export function createApp({ store, auth }) {
-  const save = async (change) => ({ state: await store.update(change) });
+  const save = async (op) => ({ state: await store.update((s) => applyOp(s, op)) });
 
   const routes = {
     'GET /api/state': () => ({ state: store.get() }),
-    'PUT /api/days-off': (body) => {
-      const add = validDates(body.add ?? []);
-      const remove = validDates(body.remove ?? []);
-      return save((s) => applyDays(s, add, remove));
-    },
-    'PUT /api/settings': (body) => {
-      const settings = validSettings(body);
-      return save((s) => pruneOverrides({ ...s, settings }));
-    },
-    'PUT /api/calendar': (body) => {
-      const { year, ...calendar } = validCalendar(body);
-      return save((s) => { s.years[year] = calendar; return pruneOverrides(s); });
-    },
-    'DELETE /api/calendar': (body) => {
-      const year = validYear(body.year);
-      return save((s) => { delete s.years[year]; return pruneOverrides(s); });
-    },
-    'PUT /api/override': (body) => {
-      const value = validOverride(body.value);
-      return save((s) => {
-        if (!periods(s).some((p) => p.id === body.id)) throw new HttpError(404, 'err.period');
-        if (value) s.overrides[body.id] = value;
-        else delete s.overrides[body.id];
-        return s;
-      });
-    },
+    'PUT /api/days-off': (body) => save({ type: 'days', unplug: body.add, plug: body.remove }),
+    'PUT /api/settings': (settings) => save({ type: 'settings', settings }),
+    'PUT /api/calendar': (calendar) => save({ type: 'calendar', calendar }),
+    'DELETE /api/calendar': ({ year }) => save({ type: 'deleteCalendar', year }),
+    'PUT /api/override': ({ id, value }) => save({ type: 'override', period: id, value }),
     'GET /api/backup': () => ({ format: BACKUP_FORMAT, ...store.get() }),
-    'PUT /api/backup': (body) => {
-      if (body.format !== BACKUP_FORMAT) throw new ValidationError('err.backup');
-      const next = validState(body);
-      return save(() => next);
-    },
+    'PUT /api/backup': (backup) => save({ type: 'restore', backup }),
+    'POST /api/sync': sync,
   };
+
+  /**
+   * What the app uses: send the changes made on a device, maybe while offline, and get back the
+   * state when it differs from revision `rev`. Changes already received are skipped by their id.
+   */
+  async function sync({ rev, ops = [] }) {
+    if (!Array.isArray(ops) || ops.length > MAX_OPS || !ops.every((op) => typeof op?.id === 'string' && /^[\w-]{8,64}$/.test(op.id))) throw new HttpError(422, 'err.change');
+    const rejected = [];
+    const ids = [];
+    if (ops.length) {
+      await store.update((state) => {
+        for (const op of ops) {
+          if (store.seen(op.id) || ids.includes(op.id)) continue;
+          ids.push(op.id);
+          try {
+            state = applyOp(state, op);
+          } catch (err) {
+            if (!(err instanceof ValidationError)) throw err;
+            rejected.push({ id: op.id, error: err.code, params: err.params });
+          }
+        }
+        return ids.length ? state : null;
+      }, ids);
+    }
+    const current = store.rev();
+    return { rev: current, rejected, ...(rev === current ? {} : { state: store.get() }) };
+  }
 
   async function api(req, res, pathname) {
     const secure = req.headers['x-forwarded-proto'] === 'https';
@@ -96,7 +97,7 @@ export function createApp({ store, auth }) {
       return await sendFile(req, res, pathname);
     } catch (err) {
       if (res.headersSent) return res.destroy();
-      if (err instanceof ValidationError) return send(res, 422, { error: err.code, params: err.params });
+      if (err instanceof ValidationError) return send(res, err.code === 'err.period' ? 404 : 422, { error: err.code, params: err.params });
       if (err instanceof HttpError) return send(res, err.status, { error: err.code });
       console.error(err);
       return send(res, 500, { error: 'err.server' });

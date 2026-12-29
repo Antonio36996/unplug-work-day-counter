@@ -185,6 +185,36 @@ export function applyDays(state, unplug, plug) {
   return pruneOverrides(next);
 }
 
+/**
+ * Every change the app can make, shared by the server and the devices that work offline.
+ * Takes the state and returns the next one without touching the original.
+ */
+export function applyOp(state, op) {
+  const next = structuredClone(state);
+  switch (op.type) {
+    case 'days': return applyDays(next, validDates(op.unplug ?? []), validDates(op.plug ?? []));
+    case 'settings': next.settings = validSettings(op.settings); break;
+    case 'calendar': {
+      const { year, ...calendar } = validCalendar(op.calendar);
+      next.years[year] = calendar;
+      break;
+    }
+    case 'deleteCalendar': delete next.years[validYear(op.year)]; break;
+    case 'override': {
+      const value = validOverride(op.value);
+      if (!periods(next).some((p) => p.id === op.period)) fail('err.period');
+      if (value) next.overrides[op.period] = value;
+      else delete next.overrides[op.period];
+      break;
+    }
+    case 'restore':
+      if (op.backup?.format !== BACKUP_FORMAT) fail('err.backup');
+      return validState(op.backup);
+    default: fail('err.change');
+  }
+  return pruneOverrides(next);
+}
+
 export function pruneOverrides(state) {
   const ids = new Set(periods(state).map((p) => p.id));
   for (const id of Object.keys(state.overrides)) if (!ids.has(id)) delete state.overrides[id];

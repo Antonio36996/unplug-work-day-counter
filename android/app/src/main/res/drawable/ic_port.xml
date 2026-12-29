@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- public/icons/icon.svg, made smaller so that every launcher shape shows the whole port -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="512" android:viewportHeight="512">
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="0.66" android:scaleY="0.66">
+        <path android:fillColor="#e4e8e5" android:pathData="M138,70h236a12,12 0 0 1 12,12v212a12,12 0 0 1 -12,12h-236a12,12 0 0 1 -12,-12v-212a12,12 0 0 1 12,-12z" />
+        <path android:fillColor="#08090a" android:pathData="M158,278V140h50V98h96v42h50v138z" />
+        <path android:strokeColor="#e0b53c" android:strokeWidth="11" android:pathData="M192,278v-54M218,278v-54M244,278v-54M270,278v-54M296,278v-54M322,278v-54" />
+        <path android:strokeColor="#0a0c0d" android:strokeWidth="50" android:pathData="M256,420C256,500 400,440 420,530" />
+        <path android:strokeColor="#ff5a2b" android:strokeWidth="34" android:pathData="M256,420C256,500 400,440 420,530" />
+        <group android:pivotX="256" android:pivotY="372" android:rotation="14">
+            <path android:fillColor="#e7ecea" android:pathData="M216,306h80v50h-80z" />
+            <path android:strokeColor="#d9a92b" android:strokeWidth="8" android:pathData="M230,306v28M247,306v28M264,306v28M281,306v28" />
+            <path android:fillColor="#ff5a2b" android:pathData="M206,338h100a14,14 0 0 1 14,14v76a14,14 0 0 1 -14,14h-100a14,14 0 0 1 -14,-14v-76a14,14 0 0 1 14,-14z" />
+            <path android:fillColor="#ffb299" android:pathData="M226,338h60v38h-60z" />
+            <path android:strokeColor="#a8330f" android:strokeWidth="8" android:pathData="M212,400h88M212,420h88" />
+        </group>
+    </group>
+</vector>

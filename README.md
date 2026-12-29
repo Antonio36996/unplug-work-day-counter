@@ -8,12 +8,17 @@ A small self-hosted PWA that keeps two counts at once, calendar days and working
 |---|---|---|
 | ![Month view](public/screenshots/month.png) | ![Unplugging a day](public/screenshots/unplug.png) | ![Year view](public/screenshots/year.png) |
 
+| Choose how days are counted | Sync the Android app with your server, if you want |
+|---|---|
+| <img src="public/screenshots/counting.png" width="270" alt="Counting settings: full weeks, only what I pull or strict"> | <img src="public/screenshots/server.png" width="270" alt="Server settings: address, password and Cloudflare Access keys"> |
+
 - Swipe to change month. Tap a cable to take the day off, then slide over others to pull several.
 - See what it costs, what is left and how many days in a row you get before saving.
 - Every cable ends in the WORK unit, whose LED bar shows the share of days you work, in the year or the month. Flip its switch to count weekends too.
 - Work a weekend or a public holiday? Plug it in: it counts as worked and never touches your allowance.
 - Tap the label of a public holiday to see its name.
-- English and Spanish. Installable, and readable offline.
+- English and Spanish. Works offline: changes wait on the device and reach the server when it is back.
+- An [Android app](#android-app) that needs no server at all, or syncs with yours.
 - No dependencies, no build step, no tracking. One container, one JSON file.
 
 ## Run it
@@ -34,6 +39,20 @@ Phones only install PWAs over HTTPS, so put it behind a reverse proxy or a tunne
 3. `docker compose --profile tunnel up -d`
 
 The built-in login stays on in both cases, because the port is still open on your LAN.
+
+## Android app
+
+The app carries the whole interface inside. On its own it keeps everything on the phone and asks for nothing. If you run a server, connect it in **Settings → Server** to see the same data everywhere. The password and keys are encrypted with the phone's keystore. Plain `http` is only accepted for private addresses.
+
+Behind Cloudflare Access, the app gets in with a service token:
+
+1. In Zero Trust, create a **service token** and copy its Client ID and Client Secret.
+2. In the Access application of your Unplug hostname, add a policy with the action **Service Auth** that includes that token. Keep the policy you use in the browser.
+3. Paste both values in the app, together with your Unplug password.
+
+To revoke a lost phone, delete its token and change `APP_PASSWORD`.
+
+Build it with `gradle assembleRelease` in `android/`. On ARM machines, where Google ships no build tools, `android/build.sh` does it with the Debian ones.
 
 ## Add your holidays
 
@@ -85,7 +104,7 @@ APP_PASSWORD=development npm start
 npm test
 ```
 
-`public/js/core.js` holds the counting rules and validation, shared by browser and server. `public/js/rack.js` draws the panels.
+`public/js/core.js` holds the counting rules, the changes and their validation, shared by browser and server. `public/js/sync.js` is the offline queue behind `POST /api/sync`. `public/js/rack.js` draws the panels. `android/` is a WebView around `public/` plus the requests, in three Java classes without dependencies.
 
 ## License
 

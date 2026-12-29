@@ -84,3 +84,27 @@ test('worked weekends are stored and survive a backup', async (t) => {
   await call('PUT', '/api/days-off', { add: ['2027-08-07'] });
   assert.deepEqual((await call('PUT', '/api/backup', body)).body.state.daysOn, ['2027-08-07']);
 });
+
+test('sync applies each change once, reports refusals and skips the state when nothing is new', async (t) => {
+  const { call, dir, login } = await start(t);
+  assert.equal((await call('POST', '/api/sync', { ops: [] })).status, 401);
+  await login();
+  const first = (await call('POST', '/api/sync', {})).body;
+  assert.deepEqual(first.state.daysOff, []);
+  assert.equal((await call('POST', '/api/sync', { rev: first.rev })).body.state, undefined);
+
+  const off = { id: 'change-0001', type: 'days', unplug: ['2027-08-02'] };
+  const bad = { id: 'change-0002', type: 'days', unplug: ['2027-02-30'] };
+  const next = (await call('POST', '/api/sync', { rev: first.rev, ops: [off, bad] })).body;
+  assert.deepEqual(next.state.daysOff, ['2027-08-02']);
+  assert.deepEqual(next.rejected, [{ id: 'change-0002', error: 'err.date', params: { value: '2027-02-30' } }]);
+
+  // another device plugs the day back in; the answer to the first change got lost and it is sent again
+  await call('PUT', '/api/days-off', { remove: ['2027-08-02'] });
+  const repeated = (await call('POST', '/api/sync', { rev: next.rev, ops: [off] })).body;
+  assert.deepEqual(repeated.state.daysOff, []);
+  assert.ok((await openStore(dir)).seen('change-0001'), 'survives a restart');
+  assert.equal((await openStore(dir)).rev(), repeated.rev);
+  assert.equal((await call('GET', '/api/backup')).body.sync, undefined);
+  for (const ops of ['x', [{ type: 'days' }], [null]]) assert.equal((await call('POST', '/api/sync', { ops })).status, 422);
+});

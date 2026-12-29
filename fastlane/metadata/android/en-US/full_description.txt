@@ -1,0 +1,9 @@
+Your holidays as a patch panel. Cable in: you work. Cable out: you are off.
+
+Unplug keeps two counts at once, calendar days and working days, so you never have to do that maths again.
+
+* Tap a cable to take the day off and see what it costs before saving.
+* Three ways of counting, for contracts that count weekends and those that do not.
+* Import the public holidays of your town from a JSON or CSV file.
+* No account, no ads, no tracking. Everything stays on your phone.
+* Optional: sync with your own Unplug server, which is free software too.

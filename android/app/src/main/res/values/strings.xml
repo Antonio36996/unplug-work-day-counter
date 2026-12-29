@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Unplug</string>
+    <color name="rack">#8fa3a0</color>
+    <color name="panel">#22272a</color>
+    <style name="Rack" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/rack</item>
+        <item name="android:statusBarColor">@color/rack</item>
+        <item name="android:navigationBarColor">@color/panel</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:colorAccent">@color/panel</item>
+    </style>
+</resources>

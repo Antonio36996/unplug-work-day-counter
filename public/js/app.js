@@ -1,17 +1,18 @@
 import {
-  BACKUP_FORMAT, CALENDAR_FORMAT, COUNTING_MODES, SCOPES, ValidationError,
-  applyDays, balance, createCalendar, diffDays, iso, isDate, parseCalendarFile, periods, workload, range, streak, yearOf, daysInMonth,
+  BACKUP_FORMAT, CALENDAR_FORMAT, COUNTING_MODES, SCOPES,
+  applyDays, balance, createCalendar, defaultState, diffDays, iso, isDate, parseCalendarFile, periods, workload, range, streak, yearOf, daysInMonth,
 } from './core.js';
 import { listDate, longDate, monthTitle, setLanguage, shortDate, t, weekLetters } from './i18n.js';
+import { android } from './android.js';
 import { allowanceSvg, monthSvg, workSvg, yearMeterSvg, yearSvg } from './rack.js';
+import { createSync } from './sync.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const app = $('#app');
 const dialog = $('#dialog');
-const CACHE = 'unplug-state';
+const STORE = 'unplug-data';
 
 let state = null;
-let offline = false;
 let view = { name: 'month', year: 0, month: 0 };
 let edit = null; // { changes: Map<date, boolean off>, last: date }
 let workRest = localStorage.getItem('unplug-work-rest') === '1';
@@ -21,7 +22,7 @@ let draft = null; // calendar waiting to be confirmed in settings
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const localToday = () => { const d = new Date(); return iso(d.getFullYear(), d.getMonth() + 1, d.getDate()); };
 
-/* ---------- server ---------- */
+/* ---------- data: this device first, then the server ---------- */
 
 class ApiError extends Error {
   constructor(code, params) { super(code); this.code = code; this.params = params; }
@@ -30,7 +31,10 @@ class ApiError extends Error {
 async function api(method, url, body) {
   let res;
   try {
-    res = await fetch(url, { method, redirect: 'manual', headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body) });
+    res = await fetch(url, {
+      method, redirect: 'manual', signal: AbortSignal.timeout?.(15000),
+      headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body),
+    });
   } catch {
     throw new ApiError('err.network');
   }
@@ -39,35 +43,57 @@ async function api(method, url, body) {
     return new Promise(() => {});
   }
   const data = await res.json().catch(() => null);
-  if (!res.ok || !data) {
-    const code = data?.error ?? 'err.network';
-    if (code === 'err.session') { forget(); renderLogin(); }
-    throw new ApiError(code, data?.params);
-  }
+  if (!res.ok || !data) throw new ApiError(data?.error ?? 'err.network', data?.params);
   return data;
 }
 
-function remember(next) {
-  state = next;
-  offline = false;
-  localStorage.setItem(CACHE, JSON.stringify(state));
-  setLanguage(state.settings.language);
-}
-function forget() {
-  state = null;
-  localStorage.removeItem(CACHE);
-}
+const browserStorage = {
+  load: () => JSON.parse(localStorage.getItem(STORE)),
+  save: (data) => { if (data) localStorage.setItem(STORE, JSON.stringify(data)); else localStorage.removeItem(STORE); },
+};
 
-/** Send a change and redraw. Returns false (after telling the user) when it fails. */
-async function change(method, url, body, message = t('saved')) {
+const sync = createSync({
+  storage: android ?? browserStorage,
+  send: (body) => (android ? android.sync(body) : api('POST', '/api/sync', body)),
+  hasServer: () => !android || Boolean(android.server()),
+  onChange: refresh,
+  onReject: ([first]) => toast(t(first.error, first.params ?? {}), true),
+});
+
+/** Make a change on this device; the server hears about it when it can. Returns false when it makes no sense. */
+function change(op, message = t('saved')) {
   try {
-    remember((await api(method, url, body)).state);
-    if (message) toast(message);
-    return true;
+    sync.apply(op);
   } catch (err) {
     report(err);
     return false;
   }
+  show(sync.state);
+  if (message) toast(message);
+  return true;
+}
+function show(next) {
+  state = next;
+  setLanguage(state.settings.language);
+}
+
+/** Something arrived from the server, or the connection changed. */
+let refreshing;
+function refresh() {
+  clearTimeout(refreshing);
+  if ($('#login')) return;
+  if (!android && sync.problem === 'err.session') {
+    if (!sync.pending) sync.reset(null); // changes still waiting are sent after signing in
+    state = null;
+    return renderLogin();
+  }
+  if (!state) return;
+  if (swipe || drag || landing || dialog.open) { refreshing = setTimeout(refresh, 250); return; }
+  const changed = JSON.stringify(sync.state) !== JSON.stringify(state);
+  show(sync.state);
+  if (changed && view.name !== 'settings') render(); // never wipe a form that is being filled in
+  if ($('#note')) $('#note').innerHTML = note();
+  if ($('#server-status')) $('#server-status').textContent = serverStatus();
 }
 
 let toastTimer;
@@ -79,7 +105,7 @@ function toast(message, bad = false, ms = bad ? 5000 : 1800) {
   toastTimer = setTimeout(() => { el.className = ''; }, ms);
 }
 function describe(err) {
-  if (err instanceof ApiError || err instanceof ValidationError) return t(err.code, err.params ?? {});
+  if (err.code?.startsWith?.('err.')) return t(err.code, err.params ?? {});
   console.error(err);
   return t('err.server');
 }
@@ -138,7 +164,12 @@ const nav = (title, attrs = '', extra = '') => `<div class="nav ${extra && 'top'
   <button class="tag" data-step="1" aria-label="${t('following')}">${arrow(1)}</button>${extra}</div>`;
 const corner = (year) => `${todayButton()}<button class="tag" data-go="#/settings/${year}" aria-label="${t('settings')}" title="${t('settings')}" ${edit ? 'disabled' : ''}>${gear}</button>`;
 const legend = () => `<ul class="legend"><li class="off">${t('legend.off')}</li><li class="holiday">${t('legend.holiday')}</li><li class="rest">${t('legend.rest')}</li></ul>`;
-const offlineTag = () => (offline ? `<div class="tags"><p class="tag warn">${t('offline')}</p></div>` : '');
+/** Only speaks up when the server is out of reach, or refuses to talk to us. */
+function note() {
+  if (sync.problem) return `<button class="tag warn" ${android ? `data-go="#/settings/${view.year}"` : ''}>${esc(t(sync.problem))}</button>`;
+  return sync.online === false ? `<p class="tag warn">${t('offline', sync.pending)}</p>` : '';
+}
+const noteBox = () => `<div class="tags" id="note" role="status">${note()}</div>`;
 const dock = (html) => `<div class="dock"><div class="unit">${html}</div></div>`;
 const coveredDays = (list) => new Set(list.flatMap((p) => p.naturalDates));
 
@@ -180,7 +211,7 @@ function renderMonth(ready) {
 
   app.innerHTML = `${nav(monthTitle(year, month), `data-go="#/year/${year}"`, corner(year))}
     ${meter(edit ? applyDays(state, add, remove) : state, add, remove)}
-    ${offlineTag()}
+    ${noteBox()}
     <div id="stage"><div id="track"><div>${ready ? '' : monthPane(year, month)}</div></div></div>
     <div id="foot">${monthFoot(year, month)}</div>
     ${edit ? editDock(add, remove) : ''}`;
@@ -248,7 +279,7 @@ function monthTags(list, first, last, year) {
     ${state.years[year] ? '' : `<button class="tag warn" data-go="#/settings/${year}">${t('noCalendar', { year })}</button>`}`.trim();
   return `${tags && `<div class="tags">${tags}</div>`}
     ${legend()}
-    ${list.length || offline ? '' : `<p class="hint">${t('hint')}</p>`}`;
+    ${list.length ? '' : `<p class="hint">${t('hint')}</p>`}`;
 }
 
 function setDays(dates, off) {
@@ -397,7 +428,7 @@ app.addEventListener('pointerdown', (e) => {
     return;
   }
   const date = dateAt(e);
-  if (offline || !date || e.target.closest('[data-holiday]')) return; // that label tells its name
+  if (!date || e.target.closest('[data-holiday]')) return; // that label tells its name
   drag = { from: date, to: date, off: !isOffNow(date), base: new Map(edit.changes) };
   dragTo(date);
 });
@@ -420,7 +451,6 @@ app.addEventListener('click', (e) => {
 }, true);
 
 function togglePort(date) {
-  if (offline) return;
   setDays([date], !isOffNow(date));
   if (edit.changes.size) renderMonth();
   else settle();
@@ -444,13 +474,11 @@ function toggleWorkRest() {
   renderMonth();
 }
 
-async function confirmEdit() {
-  const button = $('#confirm');
-  button.disabled = true;
-  if (await change('PUT', '/api/days-off', pending())) {
-    edit = null;
-    renderMonth();
-  } else button.disabled = false;
+function confirmEdit() {
+  const { add, remove } = pending();
+  if (!change({ type: 'days', unplug: add, plug: remove })) return;
+  edit = null;
+  renderMonth();
 }
 
 function openPeriod(id) {
@@ -465,13 +493,13 @@ function openPeriod(id) {
     <button class="btn plain" value="cancel" formnovalidate>${t('cancel')}</button></form>`;
   dialog.returnValue = '';
   dialog.showModal();
-  dialog.onclose = async () => {
+  dialog.onclose = () => {
     const form = $('#period');
     if (!['save', 'reset'].includes(dialog.returnValue)) return;
     const typed = { natural: +form.natural.value, working: +form.working.value };
     const same = typed.natural === p.computed.natural && typed.working === p.computed.working;
     const value = dialog.returnValue === 'reset' || same ? null : typed;
-    if (await change('PUT', '/api/override', { id, value })) render();
+    if (change({ type: 'override', period: id, value })) render();
   };
 }
 
@@ -490,7 +518,7 @@ function renderYear(ready) {
   const plugged = months.reduce((n, m) => n + m.plugged, 0);
   app.innerHTML = `${nav(String(year), '', corner(year))}
     <div class="meter"><p class="visually-hidden">${year}. ${t('plugged')}: ${plugged}</p>${yearMeterSvg({ title: t('yearTitle', { year }), note: t('yearNote'), months })}</div>
-    ${offlineTag()}
+    ${noteBox()}
     <div id="stage"><div id="track"><div>${ready ? '' : yearPane(year)}</div></div></div>
     <div id="foot">${legend()}</div>`;
   if (ready) $('#track > div').append(...ready.childNodes);
@@ -509,7 +537,7 @@ function renderSettings() {
   const calendar = state.years[year] ?? { name: '', allowance: null, holidays: [] };
   const place = $('#place')?.value ?? calendar.name;
   const pasted = $('#source')?.value ?? '';
-  app.innerHTML = `<div class="nav top settings"><h1 class="tag">${t('settings')}</h1>${todayButton()}<button class="tag" data-go="${monthHash(year, view.month)}" aria-label="${t('backMonth')}" title="${t('backMonth')}">${cross}</button></div>${offlineTag()}<fieldset ${offline ? 'disabled' : ''}>
+  app.innerHTML = `<div class="nav top settings"><h1 class="tag">${t('settings')}</h1>${todayButton()}<button class="tag" data-go="${monthHash(year, view.month)}" aria-label="${t('backMonth')}" title="${t('backMonth')}">${cross}</button></div>${noteBox()}<fieldset>
   <section class="card"><h2>${t('set.language')}</h2>
     <label><span class="visually-hidden">${t('set.language')}</span><select id="language">${option('', t('set.auto'), s.language ?? '')}${option('en', 'English', s.language)}${option('es', 'Español', s.language)}</select></label></section>
 
@@ -544,30 +572,99 @@ function renderSettings() {
 
   <section class="card"><h2>${t('set.backup')}</h2><p>${t('set.backupHelp')}</p>
     <div class="two"><button class="btn" id="backup">${t('set.download')}</button><button class="btn plain" id="restore">${t('set.restore')}</button></div></section>
-  <section class="card"><button class="btn plain" id="logout">${t('logout')}</button></section></fieldset>`;
+  ${android ? serverCard() : `<section class="card"><button class="btn plain" id="logout">${t('logout')}</button></section>`}</fieldset>`;
+}
+
+/* Android only: the same data as a server of yours, if you have one. The secrets never reach this page. */
+function serverStatus() {
+  const time = sync.syncedAt && new Date(sync.syncedAt).toLocaleString(t('locale'), { dateStyle: 'short', timeStyle: 'short' });
+  return [time ? t('server.synced', { time }) : t('server.never'), sync.pending && t('server.pending', sync.pending)].filter(Boolean).join(' ');
+}
+function serverCard() {
+  const saved = android.server();
+  const secret = (name, kept) => `<label>${t(`server.${name}`)}<input name="${name}" type="password" autocomplete="off" ${kept ? `placeholder="${t('server.kept')}"` : name === 'password' ? 'required' : ''}></label>`;
+  return `<section class="card" id="server"><h2>${t('server')}</h2>
+    ${saved ? `<p><b>${esc(t('server.to', { host: saved.url.replace(/^https?:\/\//, '') }))}</b><br><span id="server-status">${serverStatus()}</span></p>` : `<p>${t('server.help')}</p>`}
+    <details ${sync.problem ? 'open' : ''}><summary>${t(saved ? 'server.change' : 'server.open')}</summary><form id="connect"><fieldset>
+      <label>${t('server.url')}<input name="url" type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" required placeholder="https://unplug.example.com" value="${esc(saved?.url ?? '')}"></label>
+      ${secret('password', saved)}
+      <h3>${t('server.access')}</h3><p>${t('server.accessHelp')}</p>
+      <label>${t('server.clientId')}<input name="clientId" autocapitalize="off" autocomplete="off" spellcheck="false" value="${esc(saved?.clientId ?? '')}"></label>
+      ${secret('clientSecret', saved?.clientId)}
+      <p class="error" role="alert" hidden></p><button class="btn amber">${t('server.test')}</button></fieldset></form></details>
+    ${saved ? `<button class="btn plain" id="forget">${t('server.forget')}</button>` : ''}</section>`;
+}
+
+const isEmpty = (s) => !s.daysOff.length && !s.daysOn.length && !Object.keys(s.years).length;
+
+/** Nothing is stored until the server has answered and we know whose data to keep. */
+async function connect(form) {
+  const button = $('button', form);
+  const error = $('.error', form);
+  button.disabled = true;
+  button.textContent = t('server.testing');
+  error.hidden = true;
+  try {
+    const remote = await android.tryServer(Object.fromEntries(new FormData(form)));
+    const sameServer = android.server()?.url === remote.url;
+    const local = sync.state;
+    let keepLocal = false;
+    if (!sameServer && !isEmpty(local) && JSON.stringify(local) !== JSON.stringify(remote.state)) {
+      const choice = isEmpty(remote.state) ? 'phone' : await askWhichData(local, remote.state);
+      if (!choice) return false;
+      keepLocal = choice === 'phone';
+    }
+    android.keepServer();
+    if (sameServer) await sync.sync(); // new password or keys: what was waiting is still valid
+    else {
+      sync.reset(remote.state, { rev: remote.rev });
+      if (keepLocal) sync.apply({ type: 'restore', backup: { format: BACKUP_FORMAT, ...local } });
+    }
+    show(sync.state);
+    toast(t('server.connected'));
+    return true;
+  } catch (err) {
+    error.textContent = describe(err);
+    error.hidden = false;
+    return false;
+  } finally {
+    button.disabled = false;
+    button.textContent = t('server.test');
+  }
+}
+
+function askWhichData(local, remote) {
+  dialog.innerHTML = `<form method="dialog"><h2>${t('both.title')}</h2><p>${t('both.help')}</p>
+    <p>${t('both.phone', local.daysOff.length)}<br>${t('both.server', remote.daysOff.length)}</p>
+    <button class="btn" value="server">${t('both.useServer')}</button><button class="btn" value="phone">${t('both.usePhone')}</button>
+    <button class="btn plain" value="">${t('cancel')}</button></form>`;
+  dialog.returnValue = '';
+  dialog.showModal();
+  return new Promise((resolve) => { dialog.onclose = () => resolve(dialog.returnValue); });
 }
 
 const currentCalendar = () => ({ year: view.year, name: '', allowance: null, holidays: [], ...state.years[view.year] });
 
 const forms = {
-  async counting(form) {
+  connect,
+  counting(form) {
     const data = new FormData(form);
     const settings = {
       ...state.settings, counting: data.get('counting'), workWeek: data.getAll('workWeek').map(Number),
       allowance: { natural: Number(data.get('natural')), working: Number(data.get('working')) },
     };
-    return change('PUT', '/api/settings', settings);
+    return change({ type: 'settings', settings });
   },
-  async calendar(form) {
+  calendar(form) {
     const [natural, working] = [form.elements.natural.value, form.elements.working.value];
     if ((natural === '') !== (working === '')) { toast(t('err.allowance'), true); return false; }
     const allowance = natural === '' ? null : { natural: +natural, working: +working };
-    return change('PUT', '/api/calendar', { ...currentCalendar(), allowance });
+    return change({ type: 'calendar', calendar: { ...currentCalendar(), allowance } });
   },
-  async holiday(form) {
+  holiday(form) {
     const { date, name, scope } = Object.fromEntries(new FormData(form));
     const calendar = currentCalendar();
-    return change('PUT', '/api/calendar', { ...calendar, holidays: [...calendar.holidays.filter((h) => h.date !== date), { date, name, scope }] });
+    return change({ type: 'calendar', calendar: { ...calendar, holidays: [...calendar.holidays.filter((h) => h.date !== date), { date, name, scope }] } });
   },
 };
 
@@ -583,13 +680,15 @@ function pickFile(accept, use) {
   input.click();
 }
 function download(name, data) {
+  if (android) return android.saveFile(name, JSON.stringify(data, null, 2)).catch(report);
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
   Object.assign(document.createElement('a'), { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 async function copy(content) {
   try {
-    await navigator.clipboard.writeText(content);
+    if (android) android.copy(content);
+    else await navigator.clipboard.writeText(content);
   } catch { // plain HTTP on the LAN has no clipboard API
     const area = Object.assign(document.createElement('textarea'), { value: content, className: 'visually-hidden' });
     document.body.append(area);
@@ -608,10 +707,10 @@ const buttons = {
   prompt: () => copy(t('prompt', { place: $('#place').value.trim() || '…', year: view.year })),
   file: () => pickFile('.json,.csv,.txt,application/json,text/csv', (content) => { $('#source').value = content; check(content); }),
   check: () => check($('#source').value),
-  async accept() {
+  accept() {
     const { year } = draft.calendar;
     const calendar = { ...draft.calendar, allowance: draft.calendar.allowance ?? state.years[year]?.allowance ?? null };
-    if (!(await change('PUT', '/api/calendar', calendar))) return;
+    if (!change({ type: 'calendar', calendar })) return;
     draft = null;
     $('#source').value = '';
     if (year === view.year) renderSettings(); else go(`#/settings/${year}`);
@@ -620,14 +719,28 @@ const buttons = {
     const { name, allowance, holidays } = currentCalendar();
     download(`calendar-${view.year}.json`, { format: CALENDAR_FORMAT, year: view.year, name, ...(allowance ? { allowance } : {}), holidays });
   },
-  async backup() { try { download(`unplug-backup-${localToday()}.json`, await api('GET', '/api/backup')); } catch (err) { report(err); } },
-  restore: () => pickFile('.json,application/json', async (content) => {
+  backup: () => download(`unplug-backup-${localToday()}.json`, { format: BACKUP_FORMAT, ...state }),
+  restore: () => pickFile('.json,application/json', (content) => {
     let data;
     try { data = JSON.parse(content); } catch { return toast(t('err.backup'), true); }
     if (data?.format !== BACKUP_FORMAT) return toast(t('err.backup'), true);
-    if (confirm(t('set.restoreConfirm')) && await change('PUT', '/api/backup', data)) renderSettings();
+    if (confirm(t('set.restoreConfirm')) && change({ type: 'restore', backup: data })) renderSettings();
   }),
-  async logout() { try { await api('POST', '/api/logout', {}); forget(); renderLogin(); } catch (err) { report(err); } },
+  async logout() {
+    await sync.sync();
+    if (sync.pending && !confirm(t('server.losePending', sync.pending))) return;
+    try { await api('POST', '/api/logout', {}); } catch (err) { return report(err); }
+    state = null;
+    sync.reset(null);
+    renderLogin();
+  },
+  forget() {
+    if (!confirm(t(sync.pending ? 'server.losePending' : 'server.forgetConfirm', sync.pending))) return;
+    const { state: kept } = sync;
+    android.forgetServer();
+    sync.reset(kept);
+    renderSettings();
+  },
 };
 
 /* ---------- login ---------- */
@@ -655,7 +768,7 @@ app.addEventListener('click', (e) => {
   else if (d.period) openPeriod(d.period);
   else if (d.remove) {
     const calendar = currentCalendar();
-    change('PUT', '/api/calendar', { ...calendar, holidays: calendar.holidays.filter((h) => h.date !== d.remove) }).then((ok) => ok && renderSettings());
+    if (change({ type: 'calendar', calendar: { ...calendar, holidays: calendar.holidays.filter((h) => h.date !== d.remove) } })) renderSettings();
   } else if (d.step) {
     if (view.name === 'settings') return go(`#/settings/${view.year + +d.step}`);
     if (edit) return go(hashOf(viewAt(+d.step)));
@@ -674,9 +787,9 @@ app.addEventListener('keydown', (e) => {
   else if (el.id === 'work-rest') toggleWorkRest();
 });
 
-app.addEventListener('change', async (e) => {
+app.addEventListener('change', (e) => {
   if (e.target.id !== 'language') return;
-  if (await change('PUT', '/api/settings', { ...state.settings, language: e.target.value || null })) renderSettings();
+  if (change({ type: 'settings', settings: { ...state.settings, language: e.target.value || null } })) renderSettings();
 });
 
 app.addEventListener('submit', async (e) => {
@@ -685,7 +798,8 @@ app.addEventListener('submit', async (e) => {
   if (form.id === 'login') {
     try {
       await api('POST', '/api/login', { password: form.password.value });
-      await load();
+      app.innerHTML = '';
+      await start();
     } catch (err) { renderLogin(describe(err)); }
   } else if (await forms[form.id]?.(form)) renderSettings();
 });
@@ -693,26 +807,34 @@ app.addEventListener('submit', async (e) => {
 addEventListener('hashchange', route);
 
 /** Pick up changes made on another device, and move the "today" marker, when coming back to the app. */
-document.addEventListener('visibilitychange', async () => {
-  if (document.hidden || !state || edit || view.name === 'settings' || dialog.open) return;
-  try { remember((await api('GET', '/api/state')).state); } catch (err) { offline ||= err.code === 'err.network'; }
-  if (state && !edit) render();
-});
+let shownDay = localToday();
+function comeBack() {
+  if (document.hidden || !state) return;
+  if (shownDay !== localToday() && !edit && !dialog.open && view.name !== 'settings') { shownDay = localToday(); render(); }
+  sync.sync();
+}
+document.addEventListener('visibilitychange', comeBack);
+globalThis.unplugResume = comeBack; // called by the Android app
+addEventListener('online', () => { if (state) sync.sync(); });
+addEventListener('offline', () => sync.markOffline());
+if (!android) addEventListener('storage', (e) => { if (e.key === STORE && e.newValue && state) { sync.open(); refresh(); } }); // another tab
 
-async function load() {
-  try {
-    remember((await api('GET', '/api/state')).state);
-  } catch (err) {
-    if (err.code === 'err.session') return;
-    const cached = localStorage.getItem(CACHE);
-    if (!cached) return renderLogin(describe(err));
-    state = JSON.parse(cached);
-    offline = true;
-    setLanguage(state.settings.language);
+/** Show what this device has at once, then ask the server. */
+async function start() {
+  sync.open();
+  if (android && !sync.state) sync.reset(defaultState());
+  if (sync.state) {
+    show(sync.state);
+    route();
   }
+  await sync.sync();
+  if (state || $('#login')) return;
+  if (!sync.state) return renderLogin(t(sync.problem ?? 'err.network'));
+  show(sync.state);
   route();
 }
 
 setLanguage(null);
-load();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {});
+localStorage.removeItem('unplug-state'); // the read-only copy of earlier versions
+start();
+if (!android && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {});
