@@ -3,7 +3,7 @@ const plural = (n, one, many) => `${n} ${Math.abs(n) === 1 ? one : many}`;
 const en = {
   locale: 'en-GB', week: 'MTWTFSS',
   'left': '{working} working and {natural} calendar days left in {year}',
-  'meter': 'TIME OFF', 'meterYear': 'TIME OFF {year}', 'meter.working': 'Working', 'meter.natural': 'Calendar',
+  'meter': 'TIME OFF', 'meterYear': 'TIME OFF {year}', 'meter.working': '{n} working left', 'meter.natural': '{n} calendar left',
   'spends': 'uses {working} working, {natural} calendar', 'recovers': 'gives back {working} working, {natural} calendar',
   'next': (n) => (n === 1 ? 'next one: tomorrow' : `next one in ${n} days`),
   'days': (n) => plural(n, 'day', 'days'),
@@ -66,7 +66,9 @@ Rules:
 const es = {
   locale: 'es-ES', week: 'LMXJVSD',
   'left': 'Quedan {working} laborables y {natural} naturales en {year}',
-  'meter': 'VACACIONES', 'meterYear': 'VACACIONES {year}', 'meter.working': 'Laborables', 'meter.natural': 'Naturales',
+  'meter': 'VACACIONES', 'meterYear': 'VACACIONES {year}',
+  'meter.working': ({ n }) => (n === 1 ? 'Queda 1 laborable' : `Quedan ${n} laborables`),
+  'meter.natural': ({ n }) => (n === 1 ? 'Queda 1 natural' : `Quedan ${n} naturales`),
   'spends': ({ working, natural }) => `gasta ${plural(working, 'laborable', 'laborables')}, ${plural(natural, 'natural', 'naturales')}`,
   'recovers': ({ working, natural }) => `recuperas ${plural(working, 'laborable', 'laborables')}, ${plural(natural, 'natural', 'naturales')}`,
   'next': (n) => (n === 1 ? 'la próxima, mañana' : `próxima en ${n} días`),

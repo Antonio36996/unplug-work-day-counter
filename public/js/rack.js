@@ -39,12 +39,13 @@ function label(x, y, day, kind) {
   return s + text(x, y + 12.3, kind === 'holiday' ? 12 : 13, day, kind === 'rest' ? '#c9d0ce' : C.ink);
 }
 
-function jack(x, y, { lit, bright, faded }) {
+function jack(x, y, { lit, bright, faded, today }) {
   let s = rect(x - 15, y, 30, 28, bright ? '#dfe3e1' : faded ? '#6b7573' : '#9aa1a0', 'rx="1"');
   s += `<path d="M${x - 11.5} ${y + 25}v-16h6v-5h11v5h6v16z" fill="${C.hole}"/>`;
   for (let i = 0; i < 6; i++) s += `<path d="M${x - 7.5 + i * 3} ${y + 25}v-7" stroke="#d9b13b" stroke-width="1.2"/>`;
-  const led = lit ? C.led : '#4c5453';
-  return s + `<circle cx="${x - 11}" cy="${y + 4}" r="2" fill="${led}"/><circle cx="${x + 11}" cy="${y + 4}" r="2" fill="${led}"/>`;
+  const leds = (color) => [x - 11, x + 11].map((cx) => `<circle cx="${cx}" cy="${y + 4}" r="2" fill="${color}"/>`).join('');
+  if (today) return s + leds('#4c5453') + `<g class="today">${leds(C.led)}</g>`; // both link lights blink, as on a port with traffic
+  return s + leds(lit ? C.led : '#4c5453');
 }
 
 const plug = (x, y, color) =>
@@ -138,8 +139,8 @@ export function monthSvg({ year, month, cal, today, loose, covered }) {
       const tab = label(x, y + 4, Number(date.slice(8)), labelKind(cal, date, covered));
       let port = rect(x - 18, y + 1, 36, ROW - 5, 'transparent');
       port += holiday ? `<g data-holiday="${date}">${rect(x - 18, y + 1, 36, 20, 'transparent')}${tab}</g>` : tab;
-      port += jack(x, y + 22, { lit: kind === 'on', bright: kind === 'off', faded: kind === 'rest' });
-      if (date === today) port += rect(x - 16.5, y + 1.5, 33, 51, 'none', 'rx="3" stroke="#fff" stroke-width="2" class="today"');
+      port += jack(x, y + 22, { lit: kind === 'on', bright: kind === 'off', faded: kind === 'rest', today: date === today });
+      if (kind === 'off' || covered.has(date)) port += rect(x - 16.5, y + 1.5, 33, 51, 'none', 'rx="3" stroke="#fff" stroke-width="2"');
       panels += `<g data-date="${date}" role="button" tabindex="0" aria-pressed="${kind === 'off'}" aria-label="${esc(spoken)}">${holiday ? `<title>${esc(holiday.name)}</title>` : ''}${port}</g>`;
       if (kind === 'on') plugs += plug(x, y + 22, color);
       if (loose.has(date)) plugs += loosePlug(x, y + 46, color);
@@ -178,10 +179,14 @@ export function workSvg({ ratio, label, scope, restDays, month }) {
 }
 
 const METER = 97;
-const meterFrame = (title, note, noteColor) => unit(0, METER) + screw(18, 12) + screw(372, 12) + screw(18, METER - 15) + screw(372, METER - 15)
+/** Title, note and LED slot. `drop` makes room for a line of text above the LEDs. */
+const meterFrame = (title, note, noteColor, drop = 0) => unit(0, METER + drop) + screw(18, 12) + screw(372, 12)
+  + screw(18, METER + drop - 15) + screw(372, METER + drop - 15)
   + text(34, 24, 14, title, '#dfe4e2', 'letter-spacing="2"') + text(356, 24, 11.5, note, noteColor, 'text-anchor="end"')
-  + rect(24, 32, 342, 28, C.hole, 'rx="2" stroke="#4c5558" stroke-width="1"');
-const counter = (x, label, n, fill, anchor) => `<text x="${x}" y="84" fill="${n < 0 ? '#ff8d72' : fill}" text-anchor="${anchor}"><tspan font-size="15">${esc(label)}</tspan><tspan font-size="27" dx="7">${n}</tspan></text>`;
+  + rect(24, 32 + drop, 342, 28, C.hole, 'rx="2" stroke="#4c5558" stroke-width="1"');
+const counter = (x, label, n, fill, anchor, drop = 0) => `<text x="${x}" y="${84 + drop}" fill="${n < 0 ? '#ff8d72' : fill}" text-anchor="${anchor}"><tspan font-size="15">${esc(label)}</tspan><tspan font-size="27" dx="7">${n}</tspan></text>`;
+/** A whole phrase such as "9 working left", with its number set large. */
+const phrase = (x, key, n, fill, anchor) => `<text x="${x}" y="84" font-size="13" fill="${n < 0 ? '#ff8d72' : fill}" text-anchor="${anchor}">${esc(t(key, { n })).replace(String(n), `<tspan font-size="27">${n}</tspan>`)}</text>`;
 
 const MAX_LEDS = 60; // longer allowances share one LED between several days
 
@@ -212,21 +217,23 @@ export function allowanceSvg({ max, left, before, title, note, accent }) {
     if (day > left.natural && day <= left.working) s += rect(x + 0.6, 35.6, width - 1.2, 20.8, 'none', `rx="1" stroke="${C.paper}" stroke-width="1.2"`);
     if (pitch > 9.5) s += text(x + width / 2, 49, 7.8, i + 1, ink, 'text-anchor="middle" letter-spacing="-.3"');
   }
-  s += counter(34, t('meter.working'), left.working, C.paper, 'start') + counter(356, t('meter.natural'), left.natural, C.dim, 'end');
+  s += phrase(34, 'meter.working', left.working, C.paper, 'start') + phrase(356, 'meter.natural', left.natural, C.dim, 'end');
   return svg(METER, s, 'aria-hidden="true"');
 }
 
 /** The year's own unit: one LED per month, filled as far as that month is plugged in. */
 export function yearMeterSvg({ title, note, months }) {
-  let s = meterFrame(title, note, '#aeb7b4');
+  const drop = 14;
+  let s = meterFrame(title, note, '#aeb7b4', drop);
   const sum = (key) => months.reduce((n, m) => n + m[key], 0);
   months.forEach(({ plugged, total }, i) => {
     const x = 27 + i * 28;
-    s += rect(x, 35, 26.6, 22, MONTH_COLORS[i], 'rx="1" opacity=".28"') + rect(x, 35, 26.6 * plugged / total, 22, MONTH_COLORS[i], 'rx="1"');
-    s += text(x + 13.3, 50.6, 12.5, plugged, '#fff', 'text-anchor="middle" stroke="#08090a" stroke-width="3" stroke-linejoin="round" paint-order="stroke"');
+    s += text(x + 13.3, 28 + drop, 12, monthShort(i + 1)[0], '#dfe4e2');
+    s += rect(x, 35 + drop, 26.6, 22, MONTH_COLORS[i], 'rx="1" opacity=".28"') + rect(x, 35 + drop, 26.6 * plugged / total, 22, MONTH_COLORS[i], 'rx="1"');
+    s += text(x + 13.3, 50.6 + drop, 12.5, plugged, '#fff', 'text-anchor="middle" stroke="#08090a" stroke-width="3" stroke-linejoin="round" paint-order="stroke"');
   });
-  s += counter(34, t('plugged'), sum('plugged'), C.paper, 'start') + counter(356, t('unplugged'), sum('total') - sum('plugged'), C.dim, 'end');
-  return svg(METER, s, 'aria-hidden="true"');
+  s += counter(34, t('plugged'), sum('plugged'), C.paper, 'start', drop) + counter(356, t('unplugged'), sum('total') - sum('plugged'), C.dim, 'end', drop);
+  return svg(METER + drop, s, 'aria-hidden="true"');
 }
 
 export function yearSvg({ year, cal, today, covered }) {
@@ -246,9 +253,9 @@ export function yearSvg({ year, cal, today, covered }) {
       if (tab === 'off') g += rect(x - 3.5, y + 3.5, 7, 4.5, 'none', `stroke="${C.paper}" stroke-width="1.2"`);
       else if (tab === 'holiday') g += [-4, -1, 2].map((dx) => rect(x + dx, y + 2.9, 2, 5.7, C.paper)).join('');
       else g += rect(x - 4, y + 2.9, 8, 5.7, tab === 'rest' ? C.rest : C.paper);
-      g += rect(x - 4.2, y + 10, 8.4, 9, tab === 'off' ? C.paper : tab === 'rest' ? '#59625f' : '#8a9190') + rect(x - 3, y + 11.5, 6, 6.5, C.hole);
+      g += rect(x - 4.2, y + 10, 8.4, 9, kind === 'off' ? C.paper : kind === 'rest' ? '#59625f' : '#8a9190') + rect(x - 3, y + 11.5, 6, 6.5, C.hole);
       if (kind === 'on') g += rect(x - 2.8, y + 12, 5.6, 7, color, 'rx="1"') + rect(x - 1.7, y + 18, 3.4, 15, color) + rect(x - 1.7, y + 18, 1, 15, '#fff', 'opacity=".4"');
-      if (date === today) g += rect(x - 5.2, y + 2.5, 10.4, 18, 'none', 'stroke="#fff" stroke-width="1.5" rx="1.5"');
+      if (date === today) g += rect(x - 4.6, y + 2.2, 9.2, 7.2, '#0d1311') + `<g class="today">${rect(x - 3.8, y + 3, 3.4, 5.6, C.led)}${rect(x + 0.4, y + 3, 3.4, 5.6, C.led)}</g>`;
     }
     s += `<g data-month="${m}" role="button" tabindex="0" aria-label="${esc(monthShort(m))}">${g}</g>`;
   }

@@ -71,9 +71,9 @@ svg [role=button], svg [role=switch] { cursor: pointer; }
 .rack.editing { touch-action: none; } /* once a port is marked, slides mark more */
 .rack [data-date]:focus-visible, #work:focus-visible, #work-rest:focus-visible, [data-month]:focus-visible { outline-offset: -2px; }
 .loose { animation: drop .22s ease-out; }
-.today { animation: blink 2.4s steps(1) infinite; }
+.today { animation: blink 1.2s steps(1) infinite; }
 @keyframes drop { from { transform: translateY(-20px); } }
-@keyframes blink { 70% { opacity: .25; } }
+@keyframes blink { 50% { opacity: .12; } }
 @media (prefers-reduced-motion: reduce) { .loose, .today { animation: none; } }
 
 .dock {
