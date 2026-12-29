@@ -90,6 +90,13 @@ const report = (err) => toast(describe(err), true);
 const monthHash = (year, month) => `#/${iso(year, month, 1).slice(0, 7)}`;
 const go = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
 
+/** The month to go back to from a year: the one you came from, this one, or January. */
+function monthIn(year) {
+  const today = localToday();
+  if (view.year === year && view.month) return view.month;
+  return year === yearOf(today) ? +today.slice(5, 7) : 1;
+}
+
 function route() {
   if (!state) return;
   const today = localToday();
@@ -100,7 +107,7 @@ function route() {
     edit = null;
     const year = /^\d{4}$/.test(b) ? +b : view.year || yearOf(today);
     if (view.name !== a || view.year !== year) draft = null;
-    view = { name: a, year, month: view.year === year && view.month ? view.month : (year === yearOf(today) ? +today.slice(5, 7) : 1) };
+    view = { name: a, year, month: monthIn(year) };
   } else {
     const valid = isDate(`${a}-01`);
     view = { name: 'month', year: valid ? +a.slice(0, 4) : yearOf(today), month: valid ? +a.slice(5, 7) : +today.slice(5, 7) };
@@ -109,8 +116,9 @@ function route() {
   if (named && moved) scrollTo(0, 0); // changing the year keeps your place
 }
 
-function render() {
-  ({ month: () => renderMonth(), year: renderYear, settings: renderSettings })[view.name]();
+/** @param {Element} [ready] the month or year already drawn by a slide */
+function render(ready) {
+  ({ month: renderMonth, year: renderYear, settings: () => renderSettings() })[view.name](ready);
 }
 
 /* ---------- shared pieces ---------- */
@@ -258,38 +266,46 @@ const isOffNow = (date) => edit?.changes.get(date) ?? !createCalendar(state).isP
 
 /* ---------- gestures ---------- */
 
-/* Nothing marked yet: sliding sideways moves the month with the finger and the next one peeks in.
-   Letting go past a third of the way, or with a flick, changes month; otherwise it springs back. */
-const GAP = 10; // between two months, in px
+/* Nothing marked yet: sliding sideways moves the month, or the year, with the finger and the next one
+   peeks in. Letting go past a third of the way, or with a flick, changes it; otherwise it springs back. */
+const GAP = 10; // between two panes, in px
 const SLIDE_MS = 260;
 let swipe = null; // { id, x, y, dx, width, active, side, speed, at }
 let landing = null; // finishes the slide in progress at once
 let swallowClick = false; // the click a mouse sends after dragging
-const monthAt = (side) => {
+/** The view before (-1) or after (1) the current one, or the current one itself (0). */
+function viewAt(side) {
+  if (view.name === 'year') return { name: 'year', year: view.year + side, month: monthIn(view.year + side) };
   const m = view.year * 12 + view.month - 1 + side;
-  return { year: Math.floor(m / 12), month: (m % 12) + 1 };
-};
+  return { name: 'month', year: Math.floor(m / 12), month: (m % 12) + 1 };
+}
+const hashOf = ({ name, year, month }) => (name === 'year' ? `#/year/${year}` : monthHash(year, month));
+const paneOf = ({ name, year, month }) => (name === 'year' ? yearPane(year) : monthPane(year, month));
+function showTitle({ name, year, month }) {
+  const title = name === 'year' ? String(year) : monthTitle(year, month);
+  const el = $('.nav > :nth-child(2)');
+  if (el.textContent !== title) el.textContent = title;
+}
 
-/** Put the month before or after next to the current one, just out of sight. */
+/** Put the month or year before or after next to the current one, just out of sight. */
 function peek(side) {
   const id = side < 0 ? 'peek-before' : 'peek-after';
   if ($(`#${id}`)) return;
-  const { year, month } = monthAt(side);
   const pane = document.createElement('div');
   pane.id = id;
   pane.className = 'peek';
   pane.inert = true;
   pane.style.left = `calc(${side * 100}% + ${side * GAP}px)`;
-  pane.innerHTML = monthPane(year, month);
+  pane.innerHTML = paneOf(viewAt(side));
   $('#track').append(pane);
 }
-/** Drawing a month takes a few frames, so have both neighbours ready before a finger asks for them. */
+/** Drawing a pane takes a few frames, so have both neighbours ready before a finger asks for them. */
 let warming;
 function warm(sides = [-1, 1]) {
   clearTimeout(warming);
   if (!sides.length) return;
   warming = setTimeout(() => {
-    if (edit || swipe?.active || landing || view.name !== 'month' || !$('#track')) return;
+    if (edit || swipe?.active || landing || !$('#track')) return;
     peek(sides[0]);
     warm(sides.slice(1));
   }, 120);
@@ -299,9 +315,9 @@ function slideTo(side, ms = SLIDE_MS) {
   const track = $('#track');
   track.classList.add('sliding');
   const width = track.clientWidth + GAP;
-  const target = monthAt(side);
+  const target = viewAt(side);
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) ms = 0;
-  $('.nav [data-go^="#/year"]').textContent = monthTitle(target.year, target.month);
+  showTitle(target);
   track.getBoundingClientRect(); // start the transition from where the finger left it
   track.style.transition = `transform ${ms}ms cubic-bezier(.2, .8, .3, 1)`;
   track.style.transform = `translateX(${-side * width}px)`;
@@ -311,9 +327,9 @@ function slideTo(side, ms = SLIDE_MS) {
     landing = null;
     if (!track.isConnected) return; // something else was drawn meanwhile
     if (side) {
-      history.pushState(null, '', monthHash(target.year, target.month));
-      view = { name: 'month', ...target };
-      renderMonth($(side < 0 ? '#peek-before' : '#peek-after'));
+      history.pushState(null, '', hashOf(target));
+      view = target;
+      render($(side < 0 ? '#peek-before' : '#peek-after'));
     } else {
       track.removeAttribute('style');
       track.classList.remove('sliding');
@@ -339,9 +355,7 @@ function moveSwipe(e) {
   const side = dx < 0 ? 1 : -1;
   if (dx && side !== swipe.side) peek(swipe.side = side);
   $('#track').style.transform = `translateX(${swipe.dx}px)`;
-  const { year, month } = monthAt(Math.abs(swipe.dx) > swipe.width / 2 ? side : 0);
-  const title = $('.nav [data-go^="#/year"]');
-  if (title.textContent !== monthTitle(year, month)) title.textContent = monthTitle(year, month);
+  showTitle(viewAt(Math.abs(swipe.dx) > swipe.width / 2 ? side : 0));
 }
 
 function endSwipe(cancelled) {
@@ -377,7 +391,7 @@ app.addEventListener('pointerdown', (e) => {
   if (!e.isPrimary || e.button !== 0) return;
   swallowClick = false;
   landing?.();
-  if (view.name !== 'month' || !e.target.closest('#stage, #foot')) return;
+  if (!e.target.closest('#stage, #foot')) return;
   if (!edit) {
     swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, active: false, side: 0, speed: 0, at: performance.now() };
     return;
@@ -463,7 +477,13 @@ function openPeriod(id) {
 
 /* ---------- year ---------- */
 
-function renderYear() {
+/** The part that slides: the twelve panels. */
+function yearPane(year) {
+  const cal = createCalendar(state);
+  return yearSvg({ year, cal, today: localToday(), covered: coveredDays(periods(state, cal)) });
+}
+
+function renderYear(ready) {
   const { year } = view;
   const cal = createCalendar(state);
   const months = Array.from({ length: 12 }, (_, i) => workload(cal, iso(year, i + 1, 1), iso(year, i + 1, daysInMonth(year, i + 1)), true));
@@ -471,8 +491,10 @@ function renderYear() {
   app.innerHTML = `${nav(String(year), '', corner(year))}
     <div class="meter"><p class="visually-hidden">${year}. ${t('plugged')}: ${plugged}</p>${yearMeterSvg({ title: t('yearTitle', { year }), note: t('yearNote'), months })}</div>
     ${offlineTag()}
-    <div>${yearSvg({ year, cal, today: localToday(), covered: coveredDays(periods(state, cal)) })}</div>
-    ${legend()}`;
+    <div id="stage"><div id="track"><div>${ready ? '' : yearPane(year)}</div></div></div>
+    <div id="foot">${legend()}</div>`;
+  if (ready) $('#track > div').append(...ready.childNodes);
+  warm();
 }
 
 /* ---------- settings ---------- */
@@ -635,12 +657,10 @@ app.addEventListener('click', (e) => {
     const calendar = currentCalendar();
     change('PUT', '/api/calendar', { ...calendar, holidays: calendar.holidays.filter((h) => h.date !== d.remove) }).then((ok) => ok && renderSettings());
   } else if (d.step) {
-    if (view.name === 'month') {
-      const { year, month } = monthAt(+d.step);
-      if (edit) return go(monthHash(year, month));
-      peek(+d.step);
-      slideTo(+d.step);
-    } else go(`#/${view.name}/${view.year + +d.step}`);
+    if (view.name === 'settings') return go(`#/settings/${view.year + +d.step}`);
+    if (edit) return go(hashOf(viewAt(+d.step)));
+    peek(+d.step);
+    slideTo(+d.step);
   } else if (Object.hasOwn(buttons, el.id)) { e.preventDefault(); buttons[el.id](); }
 });
 

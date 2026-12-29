@@ -236,27 +236,42 @@ export function yearMeterSvg({ title, note, months }) {
   return svg(METER + drop, s, 'aria-hidden="true"');
 }
 
+/** Outline of a box, to be joined with many others in one path: a year has thousands and must slide smoothly. */
+const box = (x, y, w, h) => `M${+x.toFixed(2)} ${+y.toFixed(2)}h${w}v${h}h${-w}z`;
+const roundBox = (x, y, w, h) => `M${+(x + 1).toFixed(2)} ${+y.toFixed(2)}h${w - 2}a1 1 0 0 1 1 1v${h - 2}a1 1 0 0 1 -1 1h${2 - w}a1 1 0 0 1 -1 -1v${2 - h}a1 1 0 0 1 1 -1z`;
+
 export function yearSvg({ year, cal, today, covered }) {
   const H = 47;
   let s = '';
   for (let m = 1; m <= 12; m++) {
     const y = (m - 1) * H;
     const color = MONTH_COLORS[m - 1];
-    let g = unit(y, H) + rect(12, y + 7, 38, 18, C.paper, 'rx="1.5"') + text(31, y + 20.3, 12, monthShort(m));
-    g += rect(12, y + 31, 366, 10, '#7c8785', 'rx="1.5"');
-    for (let i = 0; i < 60; i++) g += rect(15 + i * 6.1, y + 31, 2, 5.5, '#4f5957');
+    const layers = new Map(); // attributes -> outlines, painted in the order they are first used
+    const draw = (attrs, d) => layers.set(attrs, (layers.get(attrs) ?? '') + d);
+    const fill = (c) => `fill="${c}"`;
+    for (const c of [C.paper, C.rest, '#59625f', '#8a9190', C.hole, color]) draw(fill(c), ''); // back to front
+    let now = '';
+    let teeth = '';
+    for (let i = 0; i < 60; i++) teeth += box(15 + i * 6.1, y + 31, 2, 5.5);
     for (let d = 1; d <= daysInMonth(year, m); d++) {
       const date = iso(year, m, d);
       const kind = dayKind(cal, date);
       const x = 59 + (d - 1) * 10.35;
       const tab = labelKind(cal, date, covered);
-      if (tab === 'off') g += rect(x - 3.5, y + 3.5, 7, 4.5, 'none', `stroke="${C.paper}" stroke-width="1.2"`);
-      else if (tab === 'holiday') g += [-4, -1, 2].map((dx) => rect(x + dx, y + 2.9, 2, 5.7, C.paper)).join('');
-      else g += rect(x - 4, y + 2.9, 8, 5.7, tab === 'rest' ? C.rest : C.paper);
-      g += rect(x - 4.2, y + 10, 8.4, 9, kind === 'off' ? C.paper : kind === 'rest' ? '#59625f' : '#8a9190') + rect(x - 3, y + 11.5, 6, 6.5, C.hole);
-      if (kind === 'on') g += rect(x - 2.8, y + 12, 5.6, 7, color, 'rx="1"') + rect(x - 1.7, y + 18, 3.4, 15, color) + rect(x - 1.7, y + 18, 1, 15, '#fff', 'opacity=".4"');
-      if (date === today) g += rect(x - 4.6, y + 2.2, 9.2, 7.2, '#0d1311') + `<g class="today">${rect(x - 3.8, y + 3, 3.4, 5.6, C.led)}${rect(x + 0.4, y + 3, 3.4, 5.6, C.led)}</g>`;
+      if (tab === 'off') draw(`fill="none" stroke="${C.paper}" stroke-width="1.2"`, box(x - 3.5, y + 3.5, 7, 4.5));
+      else if (tab === 'holiday') for (const dx of [-4, -1, 2]) draw(fill(C.paper), box(x + dx, y + 2.9, 2, 5.7));
+      else draw(fill(tab === 'rest' ? C.rest : C.paper), box(x - 4, y + 2.9, 8, 5.7));
+      draw(fill(kind === 'off' ? C.paper : kind === 'rest' ? '#59625f' : '#8a9190'), box(x - 4.2, y + 10, 8.4, 9));
+      draw(fill(C.hole), box(x - 3, y + 11.5, 6, 6.5));
+      if (kind === 'on') {
+        draw(fill(color), roundBox(x - 2.8, y + 12, 5.6, 7) + box(x - 1.7, y + 18, 3.4, 15));
+        draw('fill="#fff" opacity=".4"', box(x - 1.7, y + 18, 1, 15));
+      }
+      if (date === today) now = rect(x - 4.6, y + 2.2, 9.2, 7.2, '#0d1311') + `<g class="today">${rect(x - 3.8, y + 3, 3.4, 5.6, C.led)}${rect(x + 0.4, y + 3, 3.4, 5.6, C.led)}</g>`;
     }
+    const g = unit(y, H) + rect(12, y + 7, 38, 18, C.paper, 'rx="1.5"') + text(31, y + 20.3, 12, monthShort(m))
+      + rect(12, y + 31, 366, 10, '#7c8785', 'rx="1.5"') + `<path fill="#4f5957" d="${teeth}"/>`
+      + [...layers].filter(([, d]) => d).map(([attrs, d]) => `<path ${attrs} d="${d}"/>`).join('') + now;
     s += `<g data-month="${m}" role="button" tabindex="0" aria-label="${esc(monthShort(m))}">${g}</g>`;
   }
   return svg(H * 12, s);
