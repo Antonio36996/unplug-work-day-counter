@@ -1,0 +1,10 @@
+# Secrets and personal data never leave this machine
+.env
+data/
+private/
+*.key
+unplug-backup-*.json
+
+node_modules/
+design/
+.DS_Store

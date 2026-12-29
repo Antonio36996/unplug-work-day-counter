@@ -1,0 +1,90 @@
+# Unplug: work day counter
+
+Your holidays as a patch panel. **Cable in: you work. Cable out: you are off.**
+
+A small self-hosted PWA that keeps two counts at once, calendar days and working days, so you never have to do that maths again.
+
+| Month | Pulling a cable | Year |
+|---|---|---|
+| ![Month view](docs/month.png) | ![Unplugging a day](docs/unplug.png) | ![Year view](docs/year.png) |
+
+- Tap a cable to take the day off, or drag to pull several.
+- See what it costs, what is left and how many days in a row you get before saving.
+- Every cable ends in the WORK unit, whose LED bar shows how much of your working year is done. Tap it for the month.
+- English and Spanish. Installable, and readable offline.
+- No dependencies, no build step, no tracking. One container, one JSON file.
+
+## Run it
+
+```sh
+cp .env.example .env    # set APP_PASSWORD
+docker compose up -d --build
+```
+
+Open `http://<host>:8085`. Without Docker: `APP_PASSWORD=something-long npm start` (Node 18 or newer).
+
+Phones only install PWAs over HTTPS, so put it behind a reverse proxy or a tunnel to add it to the home screen. The proxy must send `X-Forwarded-Proto: https`, which makes the session cookie `Secure`.
+
+### Cloudflare Tunnel and Access
+
+1. Create a tunnel, point its public hostname to `http://unplug:3000` and put the token in `.env` as `TUNNEL_TOKEN`.
+2. **Before** starting it, create an Access application for that hostname.
+3. `docker compose --profile tunnel up -d`
+
+The built-in login stays on in both cases, because the port is still open on your LAN.
+
+## Add your holidays
+
+Go to **Settings → Import a calendar**. Write your town, copy the request, give it to any AI assistant with web search and paste its answer back. You see the list before anything is saved. Check it: assistants do get dates wrong.
+
+You can also write the file yourself. See [`examples/`](examples).
+
+```json
+{
+  "format": "unplug-calendar",
+  "year": 2027,
+  "name": "Example Town",
+  "allowance": { "natural": 30, "working": 22 },
+  "holidays": [{ "date": "2027-01-01", "name": "New Year's Day", "scope": "national" }]
+}
+```
+
+| Field | |
+|---|---|
+| `year` | Required. Every date must belong to it. |
+| `holidays[].date` | Required, `YYYY-MM-DD`. |
+| `holidays[].scope` | `national`, `regional`, `local` or `company`. |
+| `allowance` | Optional. Days for that year only. |
+
+CSV works too, with the columns `date,name,scope`. Importing replaces the holidays of that year.
+
+## How days are counted
+
+Working days are the cables you pull. Calendar days depend on the mode you choose in Settings:
+
+| You take off | Full weeks (default) | Strict | Only what I pull |
+|---|---|---|---|
+| One Friday | 1 | 3 | 1 |
+| Monday to Friday | 7 | 7 | 5 |
+| Friday and the next Monday | 4 | 4 | 2 |
+
+If your company counted a period differently, tap its yellow label and write their numbers.
+
+This is a calculator, not legal advice: your contract or collective agreement has the last word.
+
+## Your data
+
+Everything lives in the `data` volume: `state.json` and the key that signs sessions. Settings has a one-file backup and restore. To sign out every device, change `APP_PASSWORD` and restart.
+
+## Development
+
+```sh
+APP_PASSWORD=development npm start
+npm test
+```
+
+`public/js/core.js` holds the counting rules and validation, shared by browser and server. `public/js/rack.js` draws the panels.
+
+## License
+
+[MIT](LICENSE). The B612 typeface is under the [SIL Open Font License](public/fonts/OFL.txt).

@@ -1,0 +1,177 @@
+// Draws the patch panels. Everything is plain SVG built from the calendar.
+import { addDays, daysInMonth, iso, weekday } from './core.js';
+import { longDate, monthShort, t, weekLetters } from './i18n.js';
+
+/** One colour per month: icy blues in winter, greens in spring, fire in summer, dusk in autumn. */
+export const MONTH_COLORS = [
+  '#4b7bec', '#38a9e8', '#27c3b4', '#4fc963', '#a4d63a', '#f7d72e',
+  '#ffa21f', '#ff5a2b', '#ee3d55', '#d8479b', '#a457d1', '#6f63e0',
+];
+const C = { off: '#ffd84a', holiday: '#f2694c', rest: '#8b9492', paper: '#f4f4ee', ink: '#161616', hole: '#08090a', led: '#3ddc78' };
+
+const X0 = 8; // the drawing uses the 390-wide phone frame; rails take 8 px per side
+const COL = (i) => 86 + i * 36.4;
+const ROW = 69;
+const DEVICE = 84;
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const rect = (x, y, w, h, fill, extra = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" ${extra}/>`;
+const text = (x, y, size, content, fill = C.ink, extra = 'text-anchor="middle"') => `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}" ${extra}>${esc(content)}</text>`;
+const defs = '<defs><linearGradient id="panel" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#3a4144"/><stop offset=".05" stop-color="#262b2d"/><stop offset="1" stop-color="#1b1f21"/></linearGradient></defs>';
+const unit = (y, h) => rect(X0, y, 374, h - 3, 'url(#panel)', 'rx="2"');
+const screw = (x, y) => `<circle cx="${x}" cy="${y}" r="4" fill="#9ba19f"/><path d="M${x - 2.5} ${y - 2.5}l5 5m0-5l-5 5" stroke="#3a4042" stroke-width="1.4"/>`;
+const svg = (h, body, attrs = '') => `<svg viewBox="${X0} 0 374 ${h}" ${attrs}>${defs}${body}</svg>`;
+
+const cage = (x, y) => rect(x - 15, y + 5, 30, 18, '#7f8786', 'rx="1"') + rect(x - 12.5, y + 7.5, 25, 13, C.hole);
+
+function jack(x, y, { lit, bright }) {
+  let s = rect(x - 15, y, 30, 28, bright ? '#dfe3e1' : '#9aa1a0', 'rx="1"');
+  s += `<path d="M${x - 11.5} ${y + 25}v-16h6v-5h11v5h6v16z" fill="${C.hole}"/>`;
+  for (let i = 0; i < 6; i++) s += `<path d="M${x - 7.5 + i * 3} ${y + 25}v-7" stroke="#d9b13b" stroke-width="1.2"/>`;
+  const led = lit ? C.led : '#4c5453';
+  return s + `<circle cx="${x - 11}" cy="${y + 4}" r="2" fill="${led}"/><circle cx="${x + 11}" cy="${y + 4}" r="2" fill="${led}"/>`;
+}
+
+const plug = (x, y, color) =>
+  rect(x - 9, y + 6, 18, 20, color, 'rx="2.5"') + rect(x - 4.5, y + 6, 9, 7, '#fff', 'opacity=".45"')
+  + rect(x - 6, y + 17, 12, 1.6, '#000', 'opacity=".3"') + rect(x - 6, y + 21, 12, 1.6, '#000', 'opacity=".3"');
+
+const wire = (d, color, width = 3.7) =>
+  `<g fill="none"><path d="${d}" stroke="#07090a" stroke-width="${width + 1.5}"/><path d="${d}" stroke="${color}" stroke-width="${width}"/><path d="${d}" stroke="#fff" stroke-width="${width / 4}" opacity=".45" transform="translate(-.6 -.7)"/></g>`;
+
+function loosePlug(x, y, color) {
+  let s = rect(x - 5.5, y - 6, 11, 9, '#e7ecea');
+  for (let i = 0; i < 4; i++) s += `<path d="M${x - 3.6 + i * 2.4} ${y - 6}v5" stroke="#d9a92b" stroke-width="1.2"/>`;
+  return `<g class="loose">${wire(`M${x - 7} ${y + 22}C${x - 14} ${y + 38} ${x - 24} ${y + 18} ${x - 32} ${y + 34}`, color)}`
+    + `<g transform="rotate(24 ${x} ${y + 8})">${s}${plug(x, y - 4, color)}</g></g>`;
+}
+
+const strap = (side, y, count, pitch) => {
+  if (count < 2) return '';
+  const w = count * pitch + 4;
+  const x = side === 'left' ? 8.5 : 381.5 - w;
+  return rect(x, y, w, 9, '#0c0e0f', 'rx="1.5"') + rect(side === 'left' ? x + w - 7 : x, y + 1.5, 7, 6, '#343b3e', 'rx="1"');
+};
+
+/** How a day looks: plugged in, unplugged, holiday or rest day. */
+export function dayKind(cal, date) {
+  if (cal.isOff(date)) return 'off';
+  if (cal.holiday(date)) return 'holiday';
+  return cal.isWorkday(date) ? 'on' : 'rest';
+}
+
+/**
+ * @param {object} o
+ * @param {object} o.cal       calendar with pending changes applied
+ * @param {Set<string>} o.loose dates being unplugged right now (plug drawn hanging)
+ * @param {Set<string>} o.covered rest days swallowed by a period of time off
+ */
+export function monthSvg({ year, month, cal, today, loose, covered, work }) {
+  const color = MONTH_COLORS[month - 1];
+  const first = iso(year, month, 1);
+  const offset = weekday(first) - 1;
+  const total = daysInMonth(year, month);
+  const rows = Math.ceil((offset + total) / 7);
+  const bottom = 15 + rows * ROW;
+  const at = (row, col) => {
+    const n = row * 7 + col - offset;
+    return n >= 0 && n < total ? addDays(first, n) : null;
+  };
+
+  // Split every row's cables between both sides, outermost first, so that no two ever cross.
+  const lanes = [];
+  const count = { left: 0, right: 0 };
+  for (let r = 0; r < rows; r++) {
+    const cols = [0, 1, 2, 3, 4, 5, 6].filter((c) => at(r, c) && cal.isPlugged(at(r, c)));
+    const goesLeft = (c) => c < (r % 2 ? 2 : 3);
+    const row = [];
+    cols.filter(goesLeft).forEach((c, i) => row.push({ c, i, side: 'left', lane: count.left++ }));
+    cols.filter((c) => !goesLeft(c)).reverse().forEach((c, i) => row.push({ c, i, side: 'right', lane: count.right++ }));
+    lanes.push({ row, count: { ...count } });
+  }
+  const pitch = Math.min(4.35, 58 / Math.max(count.left, count.right, 1));
+  const width = pitch * 0.85;
+
+  let panels = '';
+  let wires = '';
+  let plugs = '';
+  let straps = '';
+  weekLetters().forEach((letter, i) => { panels += text(COL(i), 11, 13, letter); });
+
+  for (let r = 0; r < rows; r++) {
+    const y = 15 + r * ROW;
+    panels += unit(y, ROW);
+    for (const { c, i, side, lane } of lanes[r].row) {
+      const x = COL(c);
+      const turn = y + 55 + i * pitch;
+      const edge = side === 'left' ? 12.3 + lane * pitch : 377.7 - lane * pitch;
+      const dir = side === 'left' ? 1 : -1;
+      wires += wire(`M${x} ${y + 44}V${turn - 5}Q${x} ${turn} ${x - dir * 5} ${turn}H${edge + dir * 6}Q${edge} ${turn} ${edge} ${turn + 6}V${bottom + 8}`, color, width);
+    }
+    const strapY = r < rows - 1 ? y + ROW + 28 : bottom - 13;
+    straps += strap('left', strapY, lanes[r].count.left, pitch) + strap('right', strapY, lanes[r].count.right, pitch);
+
+    for (let c = 0; c < 7; c++) {
+      const date = at(r, c);
+      if (!date) continue;
+      const x = COL(c);
+      const kind = dayKind(cal, date);
+      const off = kind === 'off' || covered.has(date);
+      const label = off ? C.off : { on: C.paper, holiday: C.holiday, rest: C.rest }[kind];
+      const holiday = cal.holiday(date);
+      const spoken = [longDate(date), date === today && t('today'), t(`state.${kind}`), holiday?.name].filter(Boolean).join(', ');
+      const workday = cal.isWorkday(date);
+      let port = rect(x - 18, y + 1, 36, ROW - 5, 'transparent') + rect(x - 14, y + 4, 28, 15, label, 'rx="1"');
+      port += text(x, y + 16.3, 13, Number(date.slice(8)));
+      port += cal.isRestWeekday(date) ? cage(x, y + 22) : jack(x, y + 22, { lit: kind === 'on', bright: kind === 'off' });
+      if (date === today) port += rect(x - 16.5, y + 1.5, 33, 51, 'none', 'rx="3" stroke="#fff" stroke-width="2" class="today"');
+      panels += `<g data-date="${date}" ${workday ? `role="button" tabindex="0" aria-pressed="${kind === 'off'}"` : 'role="img"'} aria-label="${esc(spoken)}">${holiday ? `<title>${esc(holiday.name)}</title>` : ''}${port}</g>`;
+      if (kind === 'on') plugs += plug(x, y + 22, color);
+      if (loose.has(date)) plugs += loosePlug(x, y + 46, color);
+    }
+  }
+  const body = panels + `<g pointer-events="none">${wires}${plugs}${straps}</g>` + workDevice(bottom, work, color);
+  return svg(bottom + DEVICE, body);
+}
+
+/** The rack unit every cable ends in, with a LED bar showing how much of the year is behind you. */
+function workDevice(y, { ratio, label, scope }, color) {
+  const LEDS = 36;
+  const lit = Math.round(ratio * LEDS);
+  let s = unit(y, DEVICE) + rect(12, y + 5, 366, 8, '#090b0c');
+  for (let i = 0; i < 122; i++) s += `<path d="M${13 + i * 3} ${y + 4}l${((i % 3) - 1) * 0.7} 11" stroke="#454d50" stroke-width="1.3"/>`;
+  s += screw(18, y + 27) + screw(372, y + 27) + screw(18, y + 70) + screw(372, y + 70);
+  s += text(34, y + 35, 14, t('work'), '#dfe4e2', 'letter-spacing="2"');
+  s += text(356, y + 35, 14, `${Math.round(ratio * 100)}%`, '#dfe4e2', 'text-anchor="end"');
+  s += rect(32, y + 41, 326, 19, C.hole, 'rx="2" stroke="#4c5558" stroke-width="1"');
+  for (let i = 0; i < LEDS; i++) {
+    const c = scope === 'year' ? MONTH_COLORS[Math.floor(i / 3)] : color;
+    s += rect(35.5 + i * 8.9, y + 44.5, 6.6, 12, c, `rx="1" opacity="${i < lit ? 1 : 0.17}"`);
+  }
+  s += text(195, y + 74, 12, label, '#aeb7b4');
+  return `<g id="work" role="button" tabindex="0" aria-label="${esc(`${t('work')}: ${Math.round(ratio * 100)}%, ${label}. ${t('workToggle')}`)}">${s}</g>`;
+}
+
+export function yearSvg({ year, cal, today, covered }) {
+  const H = 47;
+  let s = '';
+  for (let m = 1; m <= 12; m++) {
+    const y = (m - 1) * H;
+    const color = MONTH_COLORS[m - 1];
+    let g = unit(y, H) + rect(12, y + 7, 38, 18, C.paper, 'rx="1.5"') + text(31, y + 20.3, 12, monthShort(m));
+    g += rect(12, y + 31, 366, 10, '#7c8785', 'rx="1.5"');
+    for (let i = 0; i < 60; i++) g += rect(15 + i * 6.1, y + 31, 2, 5.5, '#4f5957');
+    for (let d = 1; d <= daysInMonth(year, m); d++) {
+      const date = iso(year, m, d);
+      const kind = dayKind(cal, date);
+      const x = 59 + (d - 1) * 10.35;
+      const off = kind === 'off' || covered.has(date);
+      g += rect(x - 4, y + 4, 8, 3.5, off ? C.off : { on: '#e9ebe6', holiday: C.holiday, rest: '#5d6664' }[kind]);
+      g += rect(x - 4.2, y + 10, 8.4, 9, off ? C.off : '#8a9190') + rect(x - 3, y + 11.5, 6, 6.5, C.hole);
+      if (kind === 'on') g += rect(x - 2.8, y + 12, 5.6, 7, color, 'rx="1"') + rect(x - 1.7, y + 18, 3.4, 15, color) + rect(x - 1.7, y + 18, 1, 15, '#fff', 'opacity=".4"');
+      if (date === today) g += rect(x - 5.2, y + 2.5, 10.4, 18, 'none', 'stroke="#fff" stroke-width="1.5" rx="1.5"');
+    }
+    s += `<g data-month="${m}" role="button" tabindex="0" aria-label="${esc(monthShort(m))}">${g}</g>`;
+  }
+  return svg(H * 12, s);
+}

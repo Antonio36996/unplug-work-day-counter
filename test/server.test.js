@@ -1,0 +1,77 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { createApp } from '../server/app.js';
+import { createAuth } from '../server/auth.js';
+import { loadSecret, openStore } from '../server/store.js';
+
+async function start(t) {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'unplug-'));
+  const auth = createAuth({ password: 'correct horse', secret: await loadSecret(dir) });
+  const server = createApp({ store: await openStore(dir), auth });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(async () => { server.close(); server.closeAllConnections(); await rm(dir, { recursive: true }); });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let cookie = '';
+  const call = async (method, url, body, headers = {}) => {
+    const res = await fetch(base + url, {
+      method, headers: { cookie, ...(body ? { 'content-type': 'application/json' } : {}), ...headers },
+      body: body && JSON.stringify(body),
+    });
+    if (res.headers.get('set-cookie')) cookie = res.headers.get('set-cookie').split(';')[0];
+    return { status: res.status, body: await res.json().catch(() => null), headers: res.headers };
+  };
+  return { call, dir, login: () => call('POST', '/api/login', { password: 'correct horse' }) };
+}
+
+test('everything under /api needs a session', async (t) => {
+  const { call, login } = await start(t);
+  for (const [m, u] of [['GET', '/api/state'], ['GET', '/api/backup']]) assert.equal((await call(m, u)).status, 401);
+  assert.equal((await call('PUT', '/api/days-off', { add: ['2027-08-02'] })).status, 401);
+  assert.equal((await call('GET', '/api/state', null, { cookie: 'unplug_session=99999999999.forged' })).status, 401);
+  assert.equal((await call('POST', '/api/login', { password: 'nope' })).status, 401);
+  assert.equal((await login()).status, 200);
+  assert.equal((await call('GET', '/api/state')).status, 200);
+});
+
+test('locks out after repeated failures', async (t) => {
+  const { call, login } = await start(t);
+  for (let i = 0; i < 10; i++) await call('POST', '/api/login', { password: 'nope' });
+  assert.equal((await login()).status, 429);
+});
+
+test('rejects cross-site writes and marks cookies secure behind HTTPS', async (t) => {
+  const { call } = await start(t);
+  const cross = await call('POST', '/api/login', { password: 'correct horse' }, { 'sec-fetch-site': 'cross-site' });
+  assert.equal(cross.status, 403);
+  const ok = await call('POST', '/api/login', { password: 'correct horse' }, { 'x-forwarded-proto': 'https' });
+  assert.match(ok.headers.get('set-cookie'), /HttpOnly; SameSite=Strict.*Secure/);
+});
+
+test('saves days, calendar and corrections to disk, and restores a backup', async (t) => {
+  const { call, dir, login } = await start(t);
+  await login();
+  await call('PUT', '/api/calendar', { year: 2027, name: 'X', holidays: [{ date: '2027-01-01', name: 'NY' }] });
+  await call('PUT', '/api/days-off', { add: ['2027-08-02', '2027-08-03'] });
+  const fixed = await call('PUT', '/api/override', { id: '2027-08-02_2027-08-03', value: { natural: 3, working: 2 } });
+  assert.equal(fixed.status, 200);
+  assert.equal((await call('PUT', '/api/override', { id: 'nope', value: null })).status, 404);
+  const saved = JSON.parse(await readFile(path.join(dir, 'state.json'), 'utf8'));
+  assert.deepEqual(saved.daysOff, ['2027-08-02', '2027-08-03']);
+  const backup = (await call('GET', '/api/backup')).body;
+  await call('PUT', '/api/days-off', { remove: ['2027-08-02', '2027-08-03'] });
+  const restored = (await call('PUT', '/api/backup', backup)).body.state;
+  assert.deepEqual(restored.daysOff, saved.daysOff);
+  assert.deepEqual(restored.overrides, saved.overrides);
+});
+
+test('validates input and never serves files outside public/', async (t) => {
+  const { call, login } = await start(t);
+  await login();
+  const bad = await call('PUT', '/api/days-off', { add: ['2027-02-30'] });
+  assert.deepEqual([bad.status, bad.body.error], [422, 'err.date']);
+  assert.equal((await call('GET', '/..%2fserver%2findex.js')).status, 404);
+  assert.equal((await call('GET', '/%2e%2e/package.json')).status, 404);
+});

@@ -1,0 +1,61 @@
+{
+  "format": "unplug-calendar",
+  "year": 2027,
+  "name": "Example Town",
+  "allowance": {
+    "natural": 30,
+    "working": 22
+  },
+  "holidays": [
+    {
+      "date": "2027-01-01",
+      "name": "New Year's Day",
+      "scope": "national"
+    },
+    {
+      "date": "2027-03-26",
+      "name": "Good Friday",
+      "scope": "national"
+    },
+    {
+      "date": "2027-05-01",
+      "name": "Labour Day",
+      "scope": "national"
+    },
+    {
+      "date": "2027-06-14",
+      "name": "Example Town Fair",
+      "scope": "local"
+    },
+    {
+      "date": "2027-09-08",
+      "name": "Example Region Day",
+      "scope": "regional"
+    },
+    {
+      "date": "2027-10-12",
+      "name": "National Day",
+      "scope": "national"
+    },
+    {
+      "date": "2027-11-01",
+      "name": "All Saints' Day",
+      "scope": "national"
+    },
+    {
+      "date": "2027-12-06",
+      "name": "Constitution Day",
+      "scope": "national"
+    },
+    {
+      "date": "2027-12-08",
+      "name": "Immaculate Conception",
+      "scope": "national"
+    },
+    {
+      "date": "2027-12-25",
+      "name": "Christmas Day",
+      "scope": "national"
+    }
+  ]
+}

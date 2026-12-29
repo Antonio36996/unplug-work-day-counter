@@ -1,0 +1,151 @@
+const plural = (n, one, many) => `${n} ${Math.abs(n) === 1 ? one : many}`;
+
+const en = {
+  locale: 'en-GB', week: 'MTWTFSS',
+  'left': 'LEFT TO UNPLUG IN {year}', 'natural': (n) => (Math.abs(n) === 1 ? 'calendar' : 'calendar'), 'working': () => 'working',
+  'spends': 'THIS USES', 'recovers': 'YOU GET BACK', 'pick': 'PICK THE CABLES TO PULL',
+  'days': (n) => plural(n, 'day', 'days'),
+  'cost': ({ natural, working }) => `${natural} calendar, ${working} working`,
+  'after': 'Then you have {natural} calendar and {working} working left',
+  'over': 'Over your allowance: {natural} calendar, {working} working left',
+  'streak': '{length} days in a row unplugged: {from} to {to}',
+  'next': (n) => (n === 1 ? 'You unplug tomorrow' : `Next time off in ${n} days`), 'offToday': 'Unplugged today. Enjoy!', 'noNext': 'No time off planned yet',
+  'legend.off': 'time off', 'legend.holiday': 'holiday', 'legend.rest': 'weekend',
+  'unplugDays': 'Unplug days', 'year': 'Year', 'settings': 'Settings', 'cancel': 'Cancel', 'back': 'Back', 'backMonth': 'Back to month',
+  'unplugN': (n) => `Unplug ${plural(n, 'day', 'days')}`, 'plugN': (n) => `Plug in ${plural(n, 'day', 'days')}`, 'saveChanges': 'Save changes',
+  'hint': 'Tap a cable to pull it. Drag to pull several.', 'prev': 'Previous', 'following': 'Next',
+  'work': 'WORK', 'workYear': '{done} of {total} days in {year}', 'workMonth': '{done} of {total} days this month', 'workToggle': 'Switch between year and month progress',
+  'yearTitle': 'DAYS IN {year}', 'plugged': 'plugged in', 'unplugged': 'unplugged',
+  'noCalendar': 'No holidays for {year}. Add them',
+  'state.on': 'work day, plugged in', 'state.off': 'day off, unplugged', 'state.holiday': 'holiday', 'state.rest': 'rest day', 'today': 'today',
+  'login.title': 'WHO IS THERE?', 'login.password': 'Password', 'login.enter': 'Plug in', 'logout': 'Sign out',
+  'offline': 'Offline. You can look, but not change anything.', 'saved': 'Saved', 'copied': 'Copied',
+  'period.title': 'Fix this period', 'period.help': 'The app counts {natural} calendar and {working} working. If your company counted it differently, write their numbers here. Changing the days of this period clears the correction.',
+  'period.corrected': 'corrected', 'period.natural': 'Calendar days', 'period.working': 'Working days', 'period.reset': 'Use the app’s count', 'save': 'Save',
+  'set.language': 'Language', 'set.auto': 'Same as the device',
+  'set.counting': 'Counting', 'set.countingHelp': 'Choose how calendar days are charged. Working days are always the cables you pull.',
+  'count.fullWeeks': 'Full weeks', 'count.fullWeeks.help': 'Monday to Friday uses 7. A single Friday uses 1.',
+  'count.strict': 'Strict', 'count.strict.help': 'The rest days that follow always count. A single Friday uses 3.',
+  'count.workdays': 'Only what I pull', 'count.workdays.help': 'Weekends never count. Monday to Friday uses 5.',
+  'set.allowance': 'Days per year', 'set.workWeek': 'I work on',
+  'set.calendar': 'Calendar', 'set.name': 'Name', 'set.yearAllowance': 'Days for {year} only', 'set.yearAllowanceHelp': 'Leave both empty to use the general numbers. Useful for days carried over or a part year.',
+  'set.holidays': (n) => plural(n, 'holiday', 'holidays'), 'set.noHolidays': 'There are no holidays for this year yet.', 'set.addHoliday': 'Add holiday', 'set.date': 'Date', 'set.holidayName': 'Holiday', 'set.scope': 'Type', 'remove': 'Remove {name}',
+  'scope.national': 'National', 'scope.regional': 'Regional', 'scope.local': 'Local', 'scope.company': 'Company',
+  'set.import': 'Import a calendar', 'set.importHelp': 'Ask any AI assistant to fill it in for your town: write the place, copy the request, and paste the answer below. A JSON or CSV file works too.',
+  'set.place': 'Town, region and country', 'set.copyPrompt': 'Copy request for the AI', 'set.paste': 'Paste the calendar here', 'set.file': 'Choose a file', 'set.check': 'Check it',
+  'set.preview': '{count} for {year}. This replaces the holidays you had for that year. Check them against an official source.', 'set.confirmImport': 'Import {year}',
+  'set.exportCalendar': 'Download this calendar', 'set.backup': 'Backup', 'set.backupHelp': 'Everything in one file: days off, calendars and settings.', 'set.download': 'Download backup', 'set.restore': 'Restore backup', 'set.restoreConfirm': 'Restoring replaces everything you have now. Continue?',
+  'err.network': 'Could not reach the server. Try again.', 'err.password': 'That password is not right.', 'err.tooMany': 'Too many attempts. Wait 10 minutes.', 'err.session': 'Your session ended. Sign in again.',
+  'err.server': 'The server had a problem. Nothing was changed.', 'err.year': 'The year is missing or not valid.', 'err.allowance': 'Days must be whole numbers from 0 to 366.', 'err.dates': 'The list of dates is not valid.',
+  'err.date': '“{value}” is not a valid date. Use YYYY-MM-DD.', 'err.otherYear': '{value} does not belong to {year}.', 'err.settings': 'Those settings are not valid.', 'err.workWeek': 'Pick at least one work day.',
+  'err.calendar': 'This does not look like a calendar.', 'err.holidays': 'There is no list of holidays in it.', 'err.backup': 'This is not an Unplug backup.', 'err.empty': 'There is nothing to import.', 'err.json': 'The JSON is broken. Copy the whole answer again.',
+  'err.period': 'That period no longer exists.', 'err.tooBig': 'That file is too big.', 'err.notFound': 'Not found.', 'err.forbidden': 'Request refused.',
+  'prompt': ({ place, year }) => `Give me the official public holidays for ${year} in ${place}, including national, regional and local (town) holidays.
+
+Look them up in official sources (government gazette, regional or town council website). Do not guess: if you cannot confirm a date, leave it out and tell me after the JSON.
+
+Reply with a JSON code block in exactly this format:
+
+{
+  "format": "unplug-calendar",
+  "year": ${year},
+  "name": "${place}",
+  "holidays": [
+    { "date": "${year}-01-01", "name": "New Year's Day", "scope": "national" }
+  ]
+}
+
+Rules:
+- "date" is YYYY-MM-DD and must be in ${year}.
+- "scope" is one of: national, regional, local, company.
+- Include holidays that fall on a weekend. If one is officially moved to another day, use the day it is observed.`,
+};
+
+const es = {
+  locale: 'es-ES', week: 'LMXJVSD',
+  'left': 'POR DESCONECTAR EN {year}', 'natural': (n) => (Math.abs(n) === 1 ? 'natural' : 'naturales'), 'working': (n) => (Math.abs(n) === 1 ? 'laborable' : 'laborables'),
+  'spends': 'ESTO GASTA', 'recovers': 'RECUPERAS', 'pick': 'ELIGE QUÉ CABLES SOLTAR',
+  'days': (n) => plural(n, 'día', 'días'),
+  'cost': ({ natural, working }) => `${plural(natural, 'natural', 'naturales')}, ${plural(working, 'laborable', 'laborables')}`,
+  'after': 'Después: {natural} naturales y {working} laborables',
+  'over': 'Te pasas: {natural} naturales, {working} laborables',
+  'streak': '{length} días seguidos sin cable: {from} a {to}',
+  'next': (n) => (n === 1 ? 'Mañana desconectas' : `Próxima desconexión: faltan ${n} días`), 'offToday': 'Hoy estás desconectado. ¡Disfruta!', 'noNext': 'Aún no hay vacaciones apuntadas',
+  'legend.off': 'vacaciones', 'legend.holiday': 'fiesta', 'legend.rest': 'finde',
+  'unplugDays': 'Desconectar días', 'year': 'Año', 'settings': 'Ajustes', 'cancel': 'Cancelar', 'back': 'Volver', 'backMonth': 'Volver al mes',
+  'unplugN': (n) => `Desconectar ${plural(n, 'día', 'días')}`, 'plugN': (n) => `Conectar ${plural(n, 'día', 'días')}`, 'saveChanges': 'Guardar cambios',
+  'hint': 'Toca un cable para soltarlo. Arrastra para soltar varios.', 'prev': 'Anterior', 'following': 'Siguiente',
+  'work': 'TRABAJO', 'workYear': '{done} de {total} días de {year}', 'workMonth': '{done} de {total} días de este mes', 'workToggle': 'Cambiar entre progreso del año y del mes',
+  'yearTitle': 'DÍAS DE {year}', 'plugged': 'con cable', 'unplugged': 'sin cable',
+  'noCalendar': 'Faltan los festivos de {year}. Añádelos',
+  'state.on': 'laborable, conectado', 'state.off': 'vacaciones, desconectado', 'state.holiday': 'fiesta', 'state.rest': 'descanso', 'today': 'hoy',
+  'login.title': '¿QUIÉN ES?', 'login.password': 'Contraseña', 'login.enter': 'Conectar', 'logout': 'Cerrar sesión',
+  'offline': 'Sin conexión. Puedes mirar, pero no cambiar nada.', 'saved': 'Guardado', 'copied': 'Copiado',
+  'period.title': 'Corregir este período', 'period.help': 'La app cuenta {natural} naturales y {working} laborables. Si tu empresa lo ha contado de otra forma, pon aquí sus números. Si cambias los días de este período, la corrección se borra.',
+  'period.corrected': 'corregido', 'period.natural': 'Días naturales', 'period.working': 'Días laborables', 'period.reset': 'Usar la cuenta de la app', 'save': 'Guardar',
+  'set.language': 'Idioma', 'set.auto': 'El del dispositivo',
+  'set.counting': 'Cómo se cuenta', 'set.countingHelp': 'Elige cómo se gastan los naturales. Los laborables son siempre los cables que sueltas.',
+  'count.fullWeeks': 'Semanas enteras', 'count.fullWeeks.help': 'De lunes a viernes gasta 7. Un viernes suelto gasta 1.',
+  'count.strict': 'Estricto', 'count.strict.help': 'El descanso que viene detrás cuenta siempre. Un viernes suelto gasta 3.',
+  'count.workdays': 'Solo lo que suelto', 'count.workdays.help': 'El finde nunca cuenta. De lunes a viernes gasta 5.',
+  'set.allowance': 'Días al año', 'set.workWeek': 'Trabajo los',
+  'set.calendar': 'Calendario', 'set.name': 'Nombre', 'set.yearAllowance': 'Días solo para {year}', 'set.yearAllowanceHelp': 'Déjalos vacíos para usar los generales. Sirve si arrastras días de otro año o no trabajas el año entero.',
+  'set.holidays': (n) => plural(n, 'fiesta', 'fiestas'), 'set.noHolidays': 'Este año todavía no tiene fiestas.', 'set.addHoliday': 'Añadir fiesta', 'set.date': 'Fecha', 'set.holidayName': 'Fiesta', 'set.scope': 'Tipo', 'remove': 'Quitar {name}',
+  'scope.national': 'Nacional', 'scope.regional': 'Autonómica', 'scope.local': 'Local', 'scope.company': 'Empresa',
+  'set.import': 'Importar un calendario', 'set.importHelp': 'Pídele a cualquier IA que lo rellene para tu pueblo: escribe el lugar, copia la petición y pega aquí la respuesta. También vale un archivo JSON o CSV.',
+  'set.place': 'Municipio, provincia y país', 'set.copyPrompt': 'Copiar petición para la IA', 'set.paste': 'Pega aquí el calendario', 'set.file': 'Elegir archivo', 'set.check': 'Comprobar',
+  'set.preview': '{count} para {year}. Sustituyen a las que tenías de ese año. Compruébalas en una fuente oficial.', 'set.confirmImport': 'Importar {year}',
+  'set.exportCalendar': 'Descargar este calendario', 'set.backup': 'Copia de seguridad', 'set.backupHelp': 'Todo en un archivo: vacaciones, calendarios y ajustes.', 'set.download': 'Descargar copia', 'set.restore': 'Restaurar copia', 'set.restoreConfirm': 'Restaurar sustituye todo lo que tienes ahora. ¿Continuar?',
+  'err.network': 'No se ha podido conectar con el servidor. Prueba otra vez.', 'err.password': 'Esa contraseña no es correcta.', 'err.tooMany': 'Demasiados intentos. Espera 10 minutos.', 'err.session': 'La sesión ha terminado. Vuelve a entrar.',
+  'err.server': 'El servidor ha tenido un problema. No se ha cambiado nada.', 'err.year': 'Falta el año o no es válido.', 'err.allowance': 'Los días tienen que ser números enteros de 0 a 366.', 'err.dates': 'La lista de fechas no es válida.',
+  'err.date': '«{value}» no es una fecha válida. Usa AAAA-MM-DD.', 'err.otherYear': '{value} no es de {year}.', 'err.settings': 'Esos ajustes no son válidos.', 'err.workWeek': 'Elige al menos un día de trabajo.',
+  'err.calendar': 'Esto no parece un calendario.', 'err.holidays': 'No contiene ninguna lista de fiestas.', 'err.backup': 'Esto no es una copia de Unplug.', 'err.empty': 'No hay nada que importar.', 'err.json': 'El JSON está mal. Copia otra vez la respuesta entera.',
+  'err.period': 'Ese período ya no existe.', 'err.tooBig': 'El archivo es demasiado grande.', 'err.notFound': 'No encontrado.', 'err.forbidden': 'Petición rechazada.',
+  'prompt': ({ place, year }) => `Dame los festivos oficiales de ${year} en ${place}: nacionales, autonómicos y locales (los del municipio).
+
+Búscalos en fuentes oficiales (BOE, boletín autonómico o provincial, web del ayuntamiento). No te inventes nada: si no puedes confirmar una fecha, no la pongas y dímelo después del JSON.
+
+Responde con un bloque de código JSON exactamente con este formato:
+
+{
+  "format": "unplug-calendar",
+  "year": ${year},
+  "name": "${place}",
+  "holidays": [
+    { "date": "${year}-01-01", "name": "Año Nuevo", "scope": "national" }
+  ]
+}
+
+Reglas:
+- "date" va en formato AAAA-MM-DD y tiene que ser de ${year}.
+- "scope" es uno de estos: national, regional, local, company.
+- Incluye los festivos que caen en fin de semana. Si alguno se traslada oficialmente, pon el día en que se celebra.`,
+};
+
+const dictionaries = { en, es };
+let dict = en;
+
+export function setLanguage(choice) {
+  const lang = choice ?? (navigator.language?.toLowerCase().startsWith('es') ? 'es' : 'en');
+  dict = dictionaries[lang];
+  document.documentElement.lang = lang;
+}
+
+/** Translate a key. `value` is a number/object for function entries, or the {placeholders}. */
+export function t(key, value = {}) {
+  const entry = dict[key];
+  if (typeof entry === 'function') return entry(value);
+  return (entry ?? key).replace(/\{(\w+)\}/g, (_, name) => value[name] ?? '');
+}
+
+const utc = (date) => new Date(`${date}T00:00:00Z`);
+const format = (date, options) => new Intl.DateTimeFormat(dict.locale, { timeZone: 'UTC', ...options }).format(utc(date));
+const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+export const weekLetters = () => [...dict.week];
+export const monthTitle = (year, month) => `${capital(format(`${year}-${String(month).padStart(2, '0')}-01`, { month: 'long' }))} ${year}`;
+export const monthShort = (month) => format(`2027-${String(month).padStart(2, '0')}-01`, { month: 'short' }).slice(0, 3).toUpperCase();
+export const shortDate = (date) => format(date, { day: 'numeric', month: 'short' });
+export const longDate = (date) => capital(format(date, { weekday: 'long', day: 'numeric', month: 'long' }));
+export const lcdDate = (date) => format(date, { weekday: 'short', day: 'numeric', month: 'short' }).replace(/[.,]/g, '').toUpperCase();
+export const listDate = (date) => capital(format(date, { weekday: 'short', day: 'numeric', month: 'short' }));

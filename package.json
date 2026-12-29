@@ -1,0 +1,13 @@
+{
+  "name": "unplug-work-day-counter",
+  "version": "1.0.0",
+  "description": "Self-hosted PWA that tracks your holidays as a patch panel: cable in = work, cable out = day off.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test"
+  }
+}
