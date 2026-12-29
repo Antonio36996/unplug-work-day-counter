@@ -11,6 +11,7 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const app = $('#app');
 const dialog = $('#dialog');
 const STORE = 'unplug-data';
+const { unplugLook } = globalThis; // theme.js
 
 let state = null;
 let view = { name: 'month', year: 0, month: 0 };
@@ -541,6 +542,9 @@ function renderSettings() {
   <section class="card"><h2>${t('set.language')}</h2>
     <label><span class="visually-hidden">${t('set.language')}</span><select id="language">${option('', t('set.auto'), s.language ?? '')}${option('en', 'English', s.language)}${option('es', 'Español', s.language)}</select></label></section>
 
+  <section class="card"><h2 id="look">${t('look')}</h2><p>${t('look.help')}</p>
+    <fieldset class="look" aria-labelledby="look">${unplugLook.all.map((l) => `<label>${t(`look.${l}`)}<input type="radio" name="look" value="${l}" ${l === unplugLook.choice ? 'checked' : ''}></label>`).join('')}</fieldset></section>
+
   <form class="card" id="counting"><h2>${t('set.counting')}</h2><p>${t('set.countingHelp')}</p>
     <fieldset>${COUNTING_MODES.toSorted((a, b) => (b === 'fullWeeks') - (a === 'fullWeeks')).map((m) => `<label class="radio"><input type="radio" name="counting" value="${m}" ${m === s.counting ? 'checked' : ''}><span>${t(`count.${m}`)}<small>${t(`count.${m}.help`)}</small></span></label>`).join('')}</fieldset>
     <h3>${t('set.allowance')}</h3><div class="two">${number('natural', t('period.natural'), s.allowance.natural, 'required')}${number('working', t('period.working'), s.allowance.working, 'required')}</div>
@@ -572,13 +576,41 @@ function renderSettings() {
 
   <section class="card"><h2>${t('set.backup')}</h2><p>${t('set.backupHelp')}</p>
     <div class="two"><button class="btn" id="backup">${t('set.download')}</button><button class="btn plain" id="restore">${t('set.restore')}</button></div></section>
-  ${android ? serverCard() : `<section class="card"><button class="btn plain" id="logout">${t('logout')}</button></section>`}</fieldset>`;
+  ${android ? serverCard() : `<section class="card" id="devices">${devicesCard()}</section>
+  <section class="card"><button class="btn plain" id="logout">${t('logout')}</button></section>`}</fieldset>`;
+  if (!android) loadDevices().catch(() => {}); // an ended session is noticed by the sync
+}
+
+const moment = (ms) => new Date(ms).toLocaleString(t('locale'), { dateStyle: 'short', timeStyle: 'short' });
+
+/* Web only: the phones that sync with this server. */
+let devices = null; // null while unknown
+function devicesCard() {
+  const { host } = location;
+  const text = devices ? t(devices.length ? 'devices.help' : 'devices.none', { host }) : sync.online === false ? t('devices.offline') : '';
+  return `<h2>${t('devices')}</h2><p>${esc(text)}</p>${devices?.length ? `<ul class="holidays devices">${devices.map((d) => `<li>
+    <span>${esc(d.name)}<small>${t('server.synced', { time: moment(d.syncedAt) })}</small></span>
+    <button data-device="${esc(d.id)}" aria-label="${esc(t('remove', { name: d.name }))}">×</button></li>`).join('')}</ul>` : ''}`;
+}
+async function loadDevices(request = api('GET', '/api/devices')) {
+  try {
+    ({ devices } = await request);
+  } catch (err) {
+    devices = null;
+    if (err.code !== 'err.network') throw err;
+  } finally {
+    if ($('#devices')) $('#devices').innerHTML = devicesCard();
+  }
+}
+function removeDevice(id) {
+  const device = devices.find((d) => d.id === id);
+  if (!device || !confirm(t('devices.removeConfirm', device))) return;
+  loadDevices(api('DELETE', '/api/devices', { id })).then(() => devices && toast(t('devices.removed')), report);
 }
 
 /* Android only: the same data as a server of yours, if you have one. The secrets never reach this page. */
 function serverStatus() {
-  const time = sync.syncedAt && new Date(sync.syncedAt).toLocaleString(t('locale'), { dateStyle: 'short', timeStyle: 'short' });
-  return [time ? t('server.synced', { time }) : t('server.never'), sync.pending && t('server.pending', sync.pending)].filter(Boolean).join(' ');
+  return [sync.syncedAt ? t('server.synced', { time: moment(sync.syncedAt) }) : t('server.never'), sync.pending && t('server.pending', sync.pending)].filter(Boolean).join(' ');
 }
 function serverCard() {
   const saved = android.server();
@@ -611,7 +643,10 @@ async function connect(form) {
     let keepLocal = false;
     if (!sameServer && !isEmpty(local) && JSON.stringify(local) !== JSON.stringify(remote.state)) {
       const choice = isEmpty(remote.state) ? 'phone' : await askWhichData(local, remote.state);
-      if (!choice) return false;
+      if (!choice) {
+        android.dropServer();
+        return false;
+      }
       keepLocal = choice === 'phone';
     }
     android.keepServer();
@@ -758,7 +793,7 @@ function renderLogin(error = '') {
 app.addEventListener('click', (e) => {
   const named = e.target.closest('[data-holiday]');
   if (named) return nameHoliday(named.dataset.holiday);
-  const el = e.target.closest('[data-date], [data-month], [data-go], [data-step], [data-period], [data-remove], [id]');
+  const el = e.target.closest('[data-date], [data-month], [data-go], [data-step], [data-period], [data-remove], [data-device], [id]');
   if (!el || el.disabled) return;
   const d = el.dataset;
   if (d.date) { // while editing, pointer events handle ports; ignore the click that follows them
@@ -766,6 +801,7 @@ app.addEventListener('click', (e) => {
   } else if (d.month) go(monthHash(view.year, +d.month));
   else if (d.go) go(d.go);
   else if (d.period) openPeriod(d.period);
+  else if (d.device) removeDevice(d.device);
   else if (d.remove) {
     const calendar = currentCalendar();
     if (change({ type: 'calendar', calendar: { ...calendar, holidays: calendar.holidays.filter((h) => h.date !== d.remove) } })) renderSettings();
@@ -776,6 +812,10 @@ app.addEventListener('click', (e) => {
     slideTo(+d.step);
   } else if (Object.hasOwn(buttons, el.id)) { e.preventDefault(); buttons[el.id](); }
 });
+
+/* Focus rings are for keyboards. Android shows them after a tap too, because redrawing gives the focus back. */
+addEventListener('keydown', (e) => { if (e.key === 'Tab' || (e.key.startsWith('Arrow') && !e.target.matches?.('input, textarea, select'))) document.documentElement.classList.add('keys'); }, true);
+addEventListener('pointerdown', () => document.documentElement.classList.remove('keys'), true);
 
 app.addEventListener('keydown', (e) => {
   const el = e.target.closest?.('svg [role=button], svg [role=switch]');
@@ -788,6 +828,7 @@ app.addEventListener('keydown', (e) => {
 });
 
 app.addEventListener('change', (e) => {
+  if (e.target.name === 'look') unplugLook.choice = e.target.value;
   if (e.target.id !== 'language') return;
   if (change({ type: 'settings', settings: { ...state.settings, language: e.target.value || null } })) renderSettings();
 });

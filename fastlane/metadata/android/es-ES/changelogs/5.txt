@@ -1,0 +1,1 @@
+En la vista del año, cada mes se llena desde abajo, como un nivel.

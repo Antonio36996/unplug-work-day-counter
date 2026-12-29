@@ -36,13 +36,20 @@ final class Server {
     final String clientSecret;
     /** The session from the last sign-in, or empty. */
     String cookie;
+    /** How the server tells this phone from the others. */
+    final String deviceId;
+    final String deviceName;
+    /** Somebody has just typed the password, so a phone removed from the server is welcome again. */
+    boolean link;
 
-    Server(String url, String password, String clientId, String clientSecret, String cookie) {
+    Server(String url, String password, String clientId, String clientSecret, String cookie, String deviceId, String deviceName) {
         this.url = url;
         this.password = password;
         this.clientId = clientId;
         this.clientSecret = clientSecret;
         this.cookie = cookie;
+        this.deviceId = deviceId;
+        this.deviceName = deviceName;
     }
 
     /** Clean up what was typed: only the origin is kept, and https is assumed. */
@@ -89,9 +96,18 @@ final class Server {
         }
     }
 
+    /** Leave the server's list of phones. If it cannot be reached, it can still be removed there. */
+    void goodbye() {
+        try {
+            if (!cookie.isEmpty()) post("/api/logout", "{}");
+        } catch (IOException | RuntimeException e) { /* nothing to do */ }
+    }
+
     private Reply login() throws IOException {
         cookie = "";
-        Reply reply = post("/api/login", "{\"password\":" + quote(password) + "}");
+        Reply reply = post("/api/login", "{\"password\":" + quote(password)
+                + ",\"device\":{\"id\":" + quote(deviceId) + ",\"name\":" + quote(deviceName) + "},\"link\":" + link + "}");
+        if (reply.status == 200) link = false;
         // anything else that answers 200 without a session is not an Unplug server
         return reply.status == 200 && cookie.isEmpty() ? new Reply(404, "") : reply;
     }

@@ -1,13 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Unplug</string>
-    <color name="rack">#8fa3a0</color>
     <color name="panel">#22272a</color>
-    <style name="Rack" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <!-- The same as the rack in styles.css -->
+    <color name="rack">#8fa3a0</color>
+    <color name="rack_dark">#34403d</color>
+    <color name="rack_oled">#000000</color>
+
+    <!-- forceDarkAllowed: the app has its own dark colours, so Android must not make up others -->
+    <style name="Light" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:forceDarkAllowed">false</item>
         <item name="android:windowBackground">@color/rack</item>
         <item name="android:statusBarColor">@color/rack</item>
         <item name="android:navigationBarColor">@color/panel</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:colorAccent">@color/panel</item>
     </style>
+    <style name="Dark" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:windowBackground">@color/rack_dark</item>
+        <item name="android:statusBarColor">@color/rack_dark</item>
+        <item name="android:navigationBarColor">@color/rack_dark</item>
+        <item name="android:colorAccent">#d9dbd3</item>
+    </style>
+
+    <!-- What the phone shows while the app opens -->
+    <style name="Rack" parent="Light" />
 </resources>

@@ -7,7 +7,8 @@ export const MONTH_COLORS = [
   '#4b7bec', '#38a9e8', '#27c3b4', '#4fc963', '#a4d63a', '#f7d72e',
   '#ffa21f', '#ff5a2b', '#ee3d55', '#d8479b', '#a457d1', '#6f63e0',
 ];
-const C = { panel: '#22272a', cut: '#f2694c', rest: '#4a5355', dim: '#b4bcb9', paper: '#f4f4ee', ink: '#161616', hole: '#08090a', led: '#3ddc78' };
+/** The names are colours of styles.css, which change with the look. The rest are the same in all of them. */
+const C = { panel: 'var(--panel)', cut: '#f2694c', rest: 'var(--rest)', dim: '#b4bcb9', paper: 'var(--paper)', tab: 'var(--tab)', tabInk: 'var(--tab-ink)', ink: '#161616', hole: '#08090a', led: '#3ddc78' };
 
 const X0 = 8; // the drawing uses the 390-wide phone frame; rails take 8 px per side
 const COL = (i) => 86 + i * 36.4;
@@ -18,7 +19,7 @@ const MAX_ROWS = 6; // weeks a month can touch
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const rect = (x, y, w, h, fill, extra = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" ${extra}/>`;
 const text = (x, y, size, content, fill = C.ink, extra = 'text-anchor="middle"') => `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}" ${extra}>${esc(content)}</text>`;
-const defs = '<defs><linearGradient id="panel" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#3a4144"/><stop offset=".05" stop-color="#262b2d"/><stop offset="1" stop-color="#1b1f21"/></linearGradient></defs>';
+const defs = '<defs><linearGradient id="panel" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--unit-edge)"/><stop offset=".05" stop-color="var(--unit-top)"/><stop offset="1" stop-color="var(--unit)"/></linearGradient></defs>';
 const unit = (y, h) => rect(X0, y, 374, h - 3, 'url(#panel)', 'rx="2"');
 const screw = (x, y) => `<circle cx="${x}" cy="${y}" r="4" fill="#9ba19f"/><path d="M${x - 2.5} ${y - 2.5}l5 5m0-5l-5 5" stroke="#3a4042" stroke-width="1.4"/>`;
 const svg = (h, body, attrs = '') => `<svg viewBox="${X0} 0 374 ${h}" ${attrs}>${defs}${body}</svg>`;
@@ -32,15 +33,15 @@ const labelKind = (cal, date, covered) =>
 
 function label(x, y, day, kind) {
   if (kind === 'off') return rect(x - 13, y + 1, 26, 13, C.panel, `rx="1" stroke="${C.paper}" stroke-width="2"`) + text(x, y + 12.3, 13, day, C.paper);
-  let s = rect(x - 14, y, 28, 15, kind === 'rest' ? C.rest : C.paper, 'rx="1"');
+  let s = rect(x - 14, y, 28, 15, kind === 'rest' ? C.rest : kind === 'holiday' ? C.paper : C.tab, 'rx="1"');
   if (kind === 'holiday') {
     for (const dx of [-13.4, -10.4, 7.4, 10.4]) s += `<path d="M${x + dx} ${y + 15}l1.4 -15h1.6l-1.4 15z" fill="${C.ink}"/>`;
   }
-  return s + text(x, y + 12.3, kind === 'holiday' ? 12 : 13, day, kind === 'rest' ? '#c9d0ce' : C.ink);
+  return s + text(x, y + 12.3, kind === 'holiday' ? 12 : 13, day, kind === 'rest' ? 'var(--rest-ink)' : kind === 'holiday' ? C.ink : C.tabInk);
 }
 
 function jack(x, y, { lit, bright, faded, today }) {
-  let s = rect(x - 15, y, 30, 28, bright ? '#dfe3e1' : faded ? '#6b7573' : '#9aa1a0', 'rx="1"');
+  let s = rect(x - 15, y, 30, 28, bright ? '#dfe3e1' : faded ? 'var(--port-rest)' : 'var(--port)', 'rx="1"');
   s += `<path d="M${x - 11.5} ${y + 25}v-16h6v-5h11v5h6v16z" fill="${C.hole}"/>`;
   for (let i = 0; i < 6; i++) s += `<path d="M${x - 7.5 + i * 3} ${y + 25}v-7" stroke="#d9b13b" stroke-width="1.2"/>`;
   const leds = (color) => [x - 11, x + 11].map((cx) => `<circle cx="${cx}" cy="${y + 4}" r="2" fill="${color}"/>`).join('');
@@ -66,7 +67,7 @@ const strap = (side, y, count, pitch) => {
   if (count < 2) return '';
   const w = count * pitch + 4;
   const x = side === 'left' ? 8.5 : 381.5 - w;
-  return rect(x, y, w, 9, '#0c0e0f', 'rx="1.5"') + rect(side === 'left' ? x + w - 7 : x, y + 1.5, 7, 6, '#343b3e', 'rx="1"');
+  return rect(x, y, w, 9, 'var(--strap)', 'rx="1.5"') + rect(side === 'left' ? x + w - 7 : x, y + 1.5, 7, 6, 'var(--strap-lock)', 'rx="1"');
 };
 
 /** How a day looks: plugged in, unplugged, holiday or rest day. */
@@ -114,7 +115,7 @@ export function monthSvg({ year, month, cal, today, loose, covered }) {
   let wires = '';
   let plugs = '';
   let straps = '';
-  weekLetters().forEach((letter, i) => { panels += text(COL(i), 11, 13, letter); });
+  weekLetters().forEach((letter, i) => { panels += text(COL(i), 11, 13, letter, 'var(--on-rack)'); });
 
   for (let r = 0; r < rows; r++) {
     const y = 15 + r * ROW;
@@ -221,15 +222,16 @@ export function allowanceSvg({ max, left, before, title, note, accent }) {
   return svg(METER, s, 'aria-hidden="true"');
 }
 
-/** The year's own unit: one LED per month, filled as far as that month is plugged in. */
+/** The year's own unit: one LED per month, filled from below like a level, as far as that month is plugged in. */
 export function yearMeterSvg({ title, note, months }) {
   const drop = 14;
   let s = meterFrame(title, note, '#aeb7b4', drop);
   const sum = (key) => months.reduce((n, m) => n + m[key], 0);
   months.forEach(({ plugged, total }, i) => {
     const x = 27 + i * 28;
+    const level = 22 * plugged / total;
     s += text(x + 13.3, 28 + drop, 12, monthShort(i + 1)[0], '#dfe4e2');
-    s += rect(x, 35 + drop, 26.6, 22, MONTH_COLORS[i], 'rx="1" opacity=".28"') + rect(x, 35 + drop, 26.6 * plugged / total, 22, MONTH_COLORS[i], 'rx="1"');
+    s += rect(x, 35 + drop, 26.6, 22, MONTH_COLORS[i], 'rx="1" opacity=".28"') + rect(x, 57 + drop - level, 26.6, level, MONTH_COLORS[i], 'rx="1"');
     s += text(x + 13.3, 50.6 + drop, 12.5, plugged, '#fff', 'text-anchor="middle" stroke="#08090a" stroke-width="3" stroke-linejoin="round" paint-order="stroke"');
   });
   s += counter(34, t('plugged'), sum('plugged'), C.paper, 'start', drop) + counter(356, t('unplugged'), sum('total') - sum('plugged'), C.dim, 'end', drop);
@@ -249,7 +251,7 @@ export function yearSvg({ year, cal, today, covered }) {
     const layers = new Map(); // attributes -> outlines, painted in the order they are first used
     const draw = (attrs, d) => layers.set(attrs, (layers.get(attrs) ?? '') + d);
     const fill = (c) => `fill="${c}"`;
-    for (const c of [C.paper, C.rest, '#59625f', '#8a9190', C.hole, color]) draw(fill(c), ''); // back to front
+    for (const c of [C.paper, C.tab, C.rest, 'var(--port-rest-small)', 'var(--port-small)', C.hole, color]) draw(fill(c), ''); // back to front
     let now = '';
     let teeth = '';
     for (let i = 0; i < 60; i++) teeth += box(15 + i * 6.1, y + 31, 2, 5.5);
@@ -260,8 +262,8 @@ export function yearSvg({ year, cal, today, covered }) {
       const tab = labelKind(cal, date, covered);
       if (tab === 'off') draw(`fill="none" stroke="${C.paper}" stroke-width="1.2"`, box(x - 3.5, y + 3.5, 7, 4.5));
       else if (tab === 'holiday') for (const dx of [-4, -1, 2]) draw(fill(C.paper), box(x + dx, y + 2.9, 2, 5.7));
-      else draw(fill(tab === 'rest' ? C.rest : C.paper), box(x - 4, y + 2.9, 8, 5.7));
-      draw(fill(kind === 'off' ? C.paper : kind === 'rest' ? '#59625f' : '#8a9190'), box(x - 4.2, y + 10, 8.4, 9));
+      else draw(fill(tab === 'rest' ? C.rest : C.tab), box(x - 4, y + 2.9, 8, 5.7));
+      draw(fill(kind === 'off' ? C.paper : kind === 'rest' ? 'var(--port-rest-small)' : 'var(--port-small)'), box(x - 4.2, y + 10, 8.4, 9));
       draw(fill(C.hole), box(x - 3, y + 11.5, 6, 6.5));
       if (kind === 'on') {
         draw(fill(color), roundBox(x - 2.8, y + 12, 5.6, 7) + box(x - 1.7, y + 18, 3.4, 15));
@@ -269,8 +271,8 @@ export function yearSvg({ year, cal, today, covered }) {
       }
       if (date === today) now = rect(x - 4.6, y + 2.2, 9.2, 7.2, '#0d1311') + `<g class="today">${rect(x - 3.8, y + 3, 3.4, 5.6, C.led)}${rect(x + 0.4, y + 3, 3.4, 5.6, C.led)}</g>`;
     }
-    const g = unit(y, H) + rect(12, y + 7, 38, 18, C.paper, 'rx="1.5"') + text(31, y + 20.3, 12, monthShort(m))
-      + rect(12, y + 31, 366, 10, '#7c8785', 'rx="1.5"') + `<path fill="#4f5957" d="${teeth}"/>`
+    const g = unit(y, H) + rect(12, y + 7, 38, 18, C.tab, 'rx="1.5"') + text(31, y + 20.3, 12, monthShort(m), C.tabInk)
+      + rect(12, y + 31, 366, 10, 'var(--comb)', 'rx="1.5"') + `<path fill="var(--comb-gap)" d="${teeth}"/>`
       + [...layers].filter(([, d]) => d).map(([attrs, d]) => `<path ${attrs} d="${d}"/>`).join('') + now;
     s += `<g data-month="${m}" role="button" tabindex="0" aria-label="${esc(monthShort(m))}">${g}</g>`;
   }

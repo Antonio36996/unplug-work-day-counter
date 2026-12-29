@@ -1,0 +1,1 @@
+Ya no sale un cuadro blanco alrededor de lo que tocas.

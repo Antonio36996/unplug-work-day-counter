@@ -22,7 +22,7 @@ class HttpError extends Error {
   constructor(status, code) { super(code); this.status = status; this.code = code; }
 }
 
-export function createApp({ store, auth }) {
+export function createApp({ store, auth, devices }) {
   const save = async (op) => ({ state: await store.update((s) => applyOp(s, op)) });
 
   const routes = {
@@ -35,6 +35,11 @@ export function createApp({ store, auth }) {
     'GET /api/backup': () => ({ format: BACKUP_FORMAT, ...store.get() }),
     'PUT /api/backup': (backup) => save({ type: 'restore', backup }),
     'POST /api/sync': sync,
+    'GET /api/devices': () => ({ devices: devices.list() }),
+    'DELETE /api/devices': async ({ id }) => {
+      if (!(await devices.remove(id))) throw new HttpError(404, 'err.notFound');
+      return { devices: devices.list() };
+    },
   };
 
   /**
@@ -75,17 +80,27 @@ export function createApp({ store, auth }) {
     if (req.method === 'POST' && pathname === '/api/login') {
       const address = req.socket.remoteAddress;
       if (auth.isBlocked(address)) throw new HttpError(429, 'err.tooMany');
-      const { password } = await readJson(req);
+      // `device` comes from the Android app; `link` means that a person has just typed the password
+      const { password, device, link } = await readJson(req);
       if (!auth.check(address, password)) throw new HttpError(401, 'err.password');
-      return send(res, 200, { ok: true }, { 'Set-Cookie': auth.login(secure) });
+      if (!device) return send(res, 200, { ok: true }, { 'Set-Cookie': auth.login(secure) });
+      if (typeof device.id !== 'string' || !/^[\w-]{16,64}$/.test(device.id)) throw new HttpError(422, 'err.change');
+      if (devices.isRemoved(device.id) && link !== true) throw new HttpError(401, 'err.removed');
+      await devices.touch(device.id, String(device.name ?? '').trim().slice(0, 60));
+      return send(res, 200, { ok: true }, { 'Set-Cookie': auth.login(secure, device.id) });
     }
+    const session = auth.session(req.headers.cookie);
     if (req.method === 'POST' && pathname === '/api/logout') {
+      if (session?.device) await devices.remove(session.device, false);
       return send(res, 200, { ok: true }, { 'Set-Cookie': auth.logout(secure) });
     }
-    if (!auth.isValid(req.headers.cookie)) throw new HttpError(401, 'err.session');
+    if (!session) throw new HttpError(401, 'err.session');
+    if (session.device && devices.isRemoved(session.device)) throw new HttpError(401, 'err.removed');
     const route = routes[`${req.method} ${pathname}`];
     if (!route) throw new HttpError(404, 'err.notFound');
-    return send(res, 200, await route(req.method === 'GET' ? {} : await readJson(req)));
+    const answer = await route(req.method === 'GET' ? {} : await readJson(req));
+    if (session.device && route === sync) await devices.touch(session.device);
+    return send(res, 200, answer);
   }
 
   return http.createServer(async (req, res) => {

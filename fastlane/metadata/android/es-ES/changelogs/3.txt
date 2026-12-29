@@ -1,0 +1,1 @@
+Tu servidor muestra ahora los móviles que sincronizan con él y permite quitarlos.

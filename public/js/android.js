@@ -29,6 +29,7 @@ export const android = bridge ? {
   /** Sign in and fetch the state with settings that are not saved yet. Empty secrets keep the saved ones. */
   tryServer: ({ url, password, clientId, clientSecret }) => ask((id) => bridge.tryServer(id, url, password, clientId, clientSecret)),
   keepServer: () => bridge.keepServer(),
+  dropServer: () => bridge.dropServer(),
   forgetServer: () => bridge.forgetServer(),
   saveFile: (name, text) => ask((id) => bridge.saveFile(id, name, text)),
   copy: (text) => bridge.copy(text),

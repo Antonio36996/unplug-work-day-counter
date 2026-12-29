@@ -33,18 +33,23 @@ export function createAuth({ password, secret, now = Date.now }) {
       failures.set(address, f);
       return false;
     },
-    login(secure) {
-      const expires = String(Math.floor(now() / 1000) + TTL);
-      return cookie(`${expires}.${sign(expires)}`, TTL, secure);
+    /** @param {string} [device] id of the phone that signs in; browsers have none */
+    login(secure, device) {
+      const payload = [Math.floor(now() / 1000) + TTL, device].filter(Boolean).join('.');
+      return cookie(`${payload}.${sign(payload)}`, TTL, secure);
     },
     logout: (secure) => cookie('', 0, secure),
-    isValid(header = '') {
+    /** The session in a Cookie header, or null. */
+    session(header = '') {
       const value = header.split(/;\s*/).find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
-      if (!value) return false;
-      const [expires, signature = ''] = value.split('.');
-      const expected = Buffer.from(sign(expires));
+      if (!value) return null;
+      const cut = value.lastIndexOf('.');
+      const payload = value.slice(0, cut);
+      const signature = value.slice(cut + 1);
+      const [expires, device = null] = payload.split('.');
+      const expected = Buffer.from(sign(payload));
       const given = Buffer.from(signature);
-      return given.length === expected.length && timingSafeEqual(given, expected) && Number(expires) * 1000 > now();
+      return given.length === expected.length && timingSafeEqual(given, expected) && Number(expires) * 1000 > now() ? { device } : null;
     },
   };
 }

@@ -1,8 +1,8 @@
 // Network first, cache as a safety net: updates arrive at once and the app still opens offline.
 // Data is not cached here; sync.js keeps it on the device.
-const CACHE = 'unplug-v20';
+const CACHE = 'unplug-v25';
 const SHELL = [
-  '/', '/styles.css', '/js/app.js', '/js/android.js', '/js/core.js', '/js/i18n.js', '/js/rack.js', '/js/sync.js', '/manifest.webmanifest',
+  '/', '/styles.css', '/js/app.js', '/js/android.js', '/js/core.js', '/js/i18n.js', '/js/rack.js', '/js/sync.js', '/js/theme.js', '/manifest.webmanifest',
   '/fonts/B612-Regular.ttf', '/fonts/B612-Bold.ttf', '/icons/icon.svg', '/icons/icon-192.png',
 ];
 

@@ -8,15 +8,20 @@ A small self-hosted PWA that keeps two counts at once, calendar days and working
 |---|---|---|
 | ![Month view](public/screenshots/month.png) | ![Unplugging a day](public/screenshots/unplug.png) | ![Year view](public/screenshots/year.png) |
 
-| Choose how days are counted | Sync the Android app with your server, if you want |
-|---|---|
-| <img src="public/screenshots/counting.png" width="270" alt="Counting settings: full weeks, only what I pull or strict"> | <img src="public/screenshots/server.png" width="270" alt="Server settings: address, password and Cloudflare Access keys"> |
+| Choose how days are counted | Add holidays by hand, or [import them](#add-your-holidays) | Sync the Android app with your server, if you want |
+|---|---|---|
+| ![Counting settings: full weeks, only what I pull or strict](public/screenshots/counting.png) | ![Adding a public holiday with its name, date and scope](public/screenshots/by-hand.png) | ![Server settings: address, password and Cloudflare Access keys](public/screenshots/server.png) |
+
+| Dark | OLED | OLED, the year |
+|---|---|---|
+| ![Month view in the dark look](public/screenshots/dark.png) | ![Month view in the OLED look, on pure black](public/screenshots/oled.png) | ![Year view in the OLED look](public/screenshots/oled-year.png) |
 
 - Swipe to change month. Tap a cable to take the day off, then slide over others to pull several.
 - See what it costs, what is left and how many days in a row you get before saving.
 - Every cable ends in the WORK unit, whose LED bar shows the share of days you work, in the year or the month. Flip its switch to count weekends too.
 - Work a weekend or a public holiday? Plug it in: it counts as worked and never touches your allowance.
 - Tap the label of a public holiday to see its name.
+- Light, dark and OLED black. Automatic follows the device.
 - English and Spanish. Works offline: changes wait on the device and reach the server when it is back.
 - An [Android app](#android-app) that needs no server at all, or syncs with yours.
 - No dependencies, no build step, no tracking. One container, one JSON file.
@@ -50,13 +55,15 @@ Behind Cloudflare Access, the app gets in with a service token:
 2. In the Access application of your Unplug hostname, add a policy with the action **Service Auth** that includes that token. Keep the policy you use in the browser.
 3. Paste both values in the app, together with your Unplug password.
 
-To revoke a lost phone, delete its token and change `APP_PASSWORD`.
+**Settings → Server** on the web lists the phones that sync and when they last did. Removing one stops its app at once. If the phone was lost, also delete its token and change `APP_PASSWORD`: both are stored on it.
 
 Build it with `gradle assembleRelease` in `android/`. On ARM machines, where Google ships no build tools, `android/build.sh` does it with the Debian ones.
 
 ## Add your holidays
 
-Go to **Settings → Import the holidays**. Write your town, copy the request, give it to any AI assistant with web search and paste its answer back. You see the list before anything is saved. Check it: assistants do get dates wrong.
+**By hand:** in **Settings → Public holidays**, open **Add one by hand** and give its name, date and scope. The × next to a holiday removes it.
+
+**All at once:** go to **Settings → Import the holidays**. Write your town, copy the request, give it to any AI assistant with web search and paste its answer back. You see the list before anything is saved. Check it: assistants do get dates wrong.
 
 You can also write the file yourself. See [`examples/`](examples).
 
@@ -104,7 +111,7 @@ APP_PASSWORD=development npm start
 npm test
 ```
 
-`public/js/core.js` holds the counting rules, the changes and their validation, shared by browser and server. `public/js/sync.js` is the offline queue behind `POST /api/sync`. `public/js/rack.js` draws the panels. `android/` is a WebView around `public/` plus the requests, in three Java classes without dependencies.
+`public/js/core.js` holds the counting rules, the changes and their validation, shared by browser and server. `public/js/sync.js` is the offline queue behind `POST /api/sync`. `public/js/rack.js` draws the panels, and `public/js/theme.js` picks one of the sets of colours in `public/styles.css`. `android/` is a WebView around `public/` plus the requests, in three Java classes without dependencies.
 
 ## License
 

@@ -5,12 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../server/app.js';
 import { createAuth } from '../server/auth.js';
-import { loadSecret, openStore } from '../server/store.js';
+import { loadSecret, openDevices, openStore } from '../server/store.js';
 
 async function start(t) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'unplug-'));
   const auth = createAuth({ password: 'correct horse', secret: await loadSecret(dir) });
-  const server = createApp({ store: await openStore(dir), auth });
+  const server = createApp({ store: await openStore(dir), auth, devices: await openDevices(dir) });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   t.after(async () => { server.close(); server.closeAllConnections(); await rm(dir, { recursive: true }); });
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -107,4 +107,35 @@ test('sync applies each change once, reports refusals and skips the state when n
   assert.equal((await openStore(dir)).rev(), repeated.rev);
   assert.equal((await call('GET', '/api/backup')).body.sync, undefined);
   for (const ops of ['x', [{ type: 'days' }], [null]]) assert.equal((await call('POST', '/api/sync', { ops })).status, 422);
+});
+
+test('lists the phones that sync, and a removed one needs the password typed again', async (t) => {
+  const { call, dir } = await start(t);
+  const id = 'phone-0123456789abcdef';
+  const enter = (extra = {}) => call('POST', '/api/login', { password: 'correct horse', device: { id, name: 'Pixel' }, ...extra });
+  const cookie = (res) => ({ cookie: res.headers.get('set-cookie').split(';')[0] });
+  const phone = cookie(await enter());
+  const browser = cookie(await call('POST', '/api/login', { password: 'correct horse' }));
+  assert.equal((await call('POST', '/api/sync', {}, phone)).status, 200);
+  await call('POST', '/api/sync', {}, browser);
+  const { devices } = (await call('GET', '/api/devices', null, browser)).body;
+  assert.deepEqual(devices.map((d) => [d.id, d.name]), [[id, 'Pixel']]);
+  assert.ok(Date.now() - devices[0].syncedAt < 5000);
+
+  assert.deepEqual((await call('DELETE', '/api/devices', { id }, browser)).body.devices, []);
+  assert.equal((await call('DELETE', '/api/devices', { id }, browser)).status, 404);
+  for (const res of [await call('POST', '/api/sync', {}, phone), await enter()]) assert.deepEqual([res.status, res.body.error], [401, 'err.removed']);
+  assert.ok((await openDevices(dir)).isRemoved(id), 'survives a restart');
+  assert.equal((await call('POST', '/api/sync', {}, browser)).status, 200);
+
+  const again = cookie(await enter({ link: true }));
+  assert.equal((await call('POST', '/api/sync', {}, again)).status, 200);
+  await call('POST', '/api/logout', {}, again); // the phone says goodbye
+  assert.deepEqual((await call('GET', '/api/devices', null, browser)).body.devices, []);
+  assert.equal((await enter()).status, 200);
+
+  const [expires, device, signature] = again.cookie.split('=')[1].split('.');
+  for (const forged of [`${expires}.${signature}`, `${expires}.${device}x.${signature}`]) {
+    assert.equal((await call('GET', '/api/state', null, { cookie: `unplug_session=${forged}` })).status, 401);
+  }
 });

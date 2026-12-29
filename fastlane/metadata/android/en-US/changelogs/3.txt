@@ -1,0 +1,1 @@
+Your server now lists the phones that sync with it, and can remove them.

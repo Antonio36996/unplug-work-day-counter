@@ -6,9 +6,12 @@ import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.content.res.Configuration;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.AtomicFile;
+import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.JsResult;
 import android.webkit.ValueCallback;
@@ -51,16 +54,19 @@ public final class MainActivity extends Activity {
     private ValueCallback<Uri[]> picking;
     private int savingId;
     private String savingText;
+    private String look; // auto, light, dark or oled, as chosen in the page
 
     @Override
     protected void onCreate(Bundle saved) {
+        look = getPreferences(MODE_PRIVATE).getString("look", "auto");
+        setTheme(isDark() ? R.style.Dark : R.style.Light);
         super.onCreate(saved);
         vault = new Vault(this);
         server = vault.load();
         stateFile = new AtomicFile(new File(getFilesDir(), "state.json"));
 
         web = new WebView(this);
-        web.setBackgroundColor(getColor(R.color.rack));
+        web.setDefaultFocusHighlightEnabled(false);
         web.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -72,6 +78,7 @@ public final class MainActivity extends Activity {
         web.setWebChromeClient(new Dialogs());
         web.addJavascriptInterface(new Bridge(), "UnplugAndroid");
         setContentView(web);
+        paint();
         web.loadUrl("https://" + HOST + "/");
     }
 
@@ -102,6 +109,33 @@ public final class MainActivity extends Activity {
             if (web.canGoBack()) web.goBack();
             else finish();
         });
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config);
+        paint();
+        web.evaluateJavascript("window.unplugNight && unplugNight(" + isNight() + ")", null);
+    }
+
+    private boolean isNight() {
+        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private boolean isDark() {
+        return look.equals("auto") ? isNight() : !look.equals("light");
+    }
+
+    /** Everything around the page: system bars, background, and the dialogs opened from now on. */
+    private void paint() {
+        boolean dark = isDark();
+        int rack = getColor(look.equals("oled") ? R.color.rack_oled : dark ? R.color.rack_dark : R.color.rack);
+        setTheme(dark ? R.style.Dark : R.style.Light);
+        web.setBackgroundColor(rack);
+        getWindow().setBackgroundDrawable(new ColorDrawable(rack));
+        getWindow().setStatusBarColor(rack);
+        getWindow().setNavigationBarColor(dark ? rack : getColor(R.color.panel));
+        getWindow().getDecorView().setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
     }
 
     private void reply(int id, int status, String body) {
@@ -156,6 +190,21 @@ public final class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public boolean night() {
+            return isNight();
+        }
+
+        @JavascriptInterface
+        public void look(String choice) {
+            runOnUiThread(() -> {
+                if (choice.equals(look)) return;
+                look = choice;
+                getPreferences(MODE_PRIVATE).edit().putString("look", choice).apply();
+                paint();
+            });
+        }
+
+        @JavascriptInterface
         public String server() throws JSONException {
             Server s = server;
             return s == null ? "" : new JSONObject().put("url", s.url).put("clientId", s.clientId).toString();
@@ -188,7 +237,9 @@ public final class MainActivity extends Activity {
                     String secret = access.isEmpty() ? "" : clientSecret.trim();
                     if (!access.isEmpty() && secret.isEmpty() && same) secret = old.clientSecret;
                     if (access.isEmpty() != secret.isEmpty() || !printable(access + secret)) throw new Server.Failure("err.access");
-                    Server next = new Server(origin, password.isEmpty() ? old.password : password, access, secret, "");
+                    Server next = new Server(origin, password.isEmpty() ? old.password : password, access, secret, "",
+                            vault.deviceId(), Vault.deviceName());
+                    next.link = !password.isEmpty();
                     Server.Reply answer = next.sync("{}");
                     if (answer.status != 200) {
                         reply(id, answer.status, answer.body);
@@ -210,11 +261,21 @@ public final class MainActivity extends Activity {
             store(server);
         }
 
+        /** The connection worked, but in the end it is not wanted. */
+        @JavascriptInterface
+        public void dropServer() {
+            Server unwanted = candidate;
+            candidate = null;
+            if (unwanted != null) network.execute(unwanted::goodbye);
+        }
+
         @JavascriptInterface
         public void forgetServer() {
+            Server old = server;
             server = null;
             candidate = null;
             vault.clear();
+            if (old != null) network.execute(old::goodbye);
         }
 
         @JavascriptInterface
