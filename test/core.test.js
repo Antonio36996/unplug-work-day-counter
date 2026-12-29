@@ -73,7 +73,7 @@ test('corrections win, and vanish when the period changes', () => {
   s.daysOff = workdays(s, '2027-08-02', '2027-08-06');
   s.overrides['2027-08-02_2027-08-06'] = { natural: 5, working: 5 };
   assert.equal(c.balance(s, 2027).left.natural, 25);
-  s = c.applyDaysOff(s, ['2027-08-09'], []);
+  s = c.applyDays(s, ['2027-08-09'], []);
   assert.deepEqual(s.overrides, {});
   assert.equal(c.balance(s, 2027).left.natural, 22);
 });
@@ -110,4 +110,31 @@ test('rejects broken calendars', () => {
   assert.equal(code('{"year":2027,"holidays":[{"date":"2027-02-30"}]}'), 'err.date');
   assert.equal(code('{"year":2027,"holidays":[{"date":"2026-01-01"}]}'), 'err.otherYear');
   assert.equal(code('{"year":2027,"holidays":[],"allowance":{"natural":"30","working":22}}'), 'err.allowance');
+});
+
+test('rest days and holidays can be worked without touching the allowance', () => {
+  let s = c.applyDays(make(), [], ['2027-08-07', '2027-10-12']); // a Saturday and a public holiday
+  assert.deepEqual([s.daysOff, s.daysOn], [[], ['2027-08-07', '2027-10-12']]);
+  const cal = c.createCalendar(s);
+  assert.ok(cal.isPlugged('2027-08-07') && cal.isPlugged('2027-10-12') && !cal.isPlugged('2027-08-08'));
+  assert.deepEqual(c.balance(s, 2027).used, { natural: 0, working: 0 });
+  const month = (rest) => { const w = c.workload(cal, '2027-08-01', '2027-08-31', rest); return [w.plugged, w.total]; };
+  assert.deepEqual([month(false), month(true)], [[23, 23], [23, 31]]);
+  s = c.applyDays(s, ['2027-08-07', '2027-10-12'], []); // unplugging them is rest again, not time off
+  assert.deepEqual([s.daysOff, s.daysOn], [[], []]);
+});
+
+test('a worked weekend day splits a period and stops the closing weekend', () => {
+  const s = make();
+  s.daysOff = workdays(s, '2027-08-02', '2027-08-13');
+  assert.deepEqual(cost(s), [[14, 10]]);
+  assert.deepEqual(cost(c.applyDays(s, [], ['2027-08-07'])), [[5, 5], [7, 5]]);
+  s.settings.counting = 'strict';
+  assert.deepEqual(cost(c.applyDays(s, [], ['2027-08-15'])), [[13, 10]]);
+});
+
+test('backups from before worked rest days still load', () => {
+  const { daysOn, ...old } = make(['2027-08-02']);
+  assert.deepEqual(c.validState(old).daysOn, []);
+  assert.throws(() => c.validState({ ...old, daysOn: ['nope'] }), /err.date/);
 });

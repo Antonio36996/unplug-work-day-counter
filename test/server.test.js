@@ -75,3 +75,12 @@ test('validates input and never serves files outside public/', async (t) => {
   assert.equal((await call('GET', '/..%2fserver%2findex.js')).status, 404);
   assert.equal((await call('GET', '/%2e%2e/package.json')).status, 404);
 });
+
+test('worked weekends are stored and survive a backup', async (t) => {
+  const { call, login } = await start(t);
+  await login();
+  assert.deepEqual((await call('PUT', '/api/days-off', { remove: ['2027-08-07'] })).body.state.daysOn, ['2027-08-07']);
+  const { body } = await call('GET', '/api/backup');
+  await call('PUT', '/api/days-off', { add: ['2027-08-07'] });
+  assert.deepEqual((await call('PUT', '/api/backup', body)).body.state.daysOn, ['2027-08-07']);
+});

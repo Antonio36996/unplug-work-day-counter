@@ -40,7 +40,8 @@ export const defaultState = () => ({
     workWeek: [1, 2, 3, 4, 5],
   },
   years: {}, // { 2027: { name, allowance|null, holidays: [{ date, name, scope }] } }
-  daysOff: [], // sorted unique dates
+  daysOff: [], // working days unplugged, sorted unique dates
+  daysOn: [], // rest days and public holidays worked anyway
   overrides: {}, // { 'start_end': { natural, working } }
 });
 
@@ -50,13 +51,16 @@ export function createCalendar(state) {
   for (const year of Object.values(state.years)) for (const h of year.holidays) holidays.set(h.date, h);
   const workWeek = new Set(state.settings.workWeek);
   const off = new Set(state.daysOff);
+  const on = new Set(state.daysOn);
   const isWorkday = (date) => workWeek.has(weekday(date)) && !holidays.has(date);
+  const isExtra = (date) => on.has(date) && !isWorkday(date);
   return {
     holiday: (date) => holidays.get(date) ?? null,
     isRestWeekday: (date) => !workWeek.has(weekday(date)),
-    isWorkday,
+    isWorkday, // costs a day of your allowance when unplugged
+    isExtra, // a rest day or public holiday you do work
     isOff: (date) => off.has(date) && isWorkday(date),
-    isPlugged: (date) => isWorkday(date) && !off.has(date),
+    isPlugged: (date) => isExtra(date) || (isWorkday(date) && !off.has(date)),
   };
 }
 
@@ -64,7 +68,8 @@ export const allowanceFor = (state, year) => state.years[year]?.allowance ?? sta
 
 /**
  * Group days off into periods. Two days off belong to the same period when only
- * non-working days sit between them, so a period can span weekends and holidays.
+ * non-working days sit between them, so a period can span weekends and holidays
+ * unless you work one of those.
  *
  * `natural` depends on the counting mode:
  *  - workdays:  only the days you actually unplugged.
@@ -80,7 +85,7 @@ export function periods(state, cal = createCalendar(state)) {
     let joined = false;
     if (last) {
       let next = addDays(last.at(-1), 1);
-      while (next < date && !cal.isWorkday(next)) next = addDays(next, 1);
+      while (next < date && !cal.isWorkday(next) && !cal.isExtra(next)) next = addDays(next, 1);
       joined = next === date;
     }
     if (joined) last.push(date);
@@ -108,7 +113,8 @@ function naturalDates(days, mode, cal) {
   let end = days.at(-1);
   const sunday = addDays(end, 7 - weekday(end));
   if (mode === 'strict') {
-    while (!cal.isWorkday(addDays(end, 1)) && diffDays(days.at(-1), end) < 14) end = addDays(end, 1);
+    const rests = (d) => !cal.isWorkday(d) && !cal.isExtra(d);
+    while (rests(addDays(end, 1)) && diffDays(days.at(-1), end) < 14) end = addDays(end, 1);
   } else {
     const week = range(addDays(sunday, -6), sunday);
     if (week.every((d) => !cal.isPlugged(d))) end = sunday;
@@ -139,14 +145,16 @@ export function balance(state, year, cal = createCalendar(state)) {
 
 /**
  * How many days between two dates are plugged in, past or future alike. Public holidays count as
- * unplugged; rest days (weekends) only enter the total when `restDays` is set.
+ * unplugged unless you work them; rest days (weekends) enter the total when `restDays` is set or
+ * when you work them.
  */
 export function workload(cal, from, to, restDays = false) {
   let plugged = 0;
   let total = 0;
   for (const d of range(from, to)) {
-    if (restDays || !cal.isRestWeekday(d)) total++;
-    if (cal.isPlugged(d)) plugged++;
+    const on = cal.isPlugged(d);
+    if (restDays || on || !cal.isRestWeekday(d)) total++;
+    if (on) plugged++;
   }
   return { plugged, total, ratio: total ? plugged / total : 0 };
 }
@@ -161,13 +169,19 @@ export function streak(cal, date) {
   return { start, end, length: diffDays(start, end) + 1 };
 }
 
-/** Apply a change set, dropping corrections whose period no longer exists. */
-export function applyDaysOff(state, add, remove) {
+/**
+ * Unplug some days and plug in others, dropping corrections whose period no longer exists.
+ * Working days are plugged in by default and the rest are not, so only the exceptions are stored.
+ */
+export function applyDays(state, unplug, plug) {
   const next = structuredClone(state);
-  const set = new Set(next.daysOff);
-  add.forEach((d) => set.add(d));
-  remove.forEach((d) => set.delete(d));
-  next.daysOff = [...set].sort();
+  const { isWorkday } = createCalendar(state);
+  const off = new Set(next.daysOff);
+  const on = new Set(next.daysOn);
+  for (const d of unplug) { on.delete(d); if (isWorkday(d)) off.add(d); }
+  for (const d of plug) { off.delete(d); if (!isWorkday(d)) on.add(d); }
+  next.daysOff = [...off].sort();
+  next.daysOn = [...on].sort();
   return pruneOverrides(next);
 }
 
@@ -249,6 +263,7 @@ export function validState(value) {
     state.years[year] = rest;
   }
   state.daysOff = validDates(value.daysOff);
+  state.daysOn = validDates(value.daysOn ?? []); // absent in older files
   for (const [id, o] of Object.entries(value.overrides)) {
     if (/^\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}$/.test(id)) state.overrides[id] = validAllowance(o);
   }

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import {
-  BACKUP_FORMAT, ValidationError, applyDaysOff, periods, pruneOverrides,
+  BACKUP_FORMAT, ValidationError, applyDays, periods, pruneOverrides,
   validCalendar, validDates, validOverride, validSettings, validState, validYear,
 } from '../public/js/core.js';
 
@@ -32,7 +32,7 @@ export function createApp({ store, auth }) {
     'PUT /api/days-off': (body) => {
       const add = validDates(body.add ?? []);
       const remove = validDates(body.remove ?? []);
-      return save((s) => applyDaysOff(s, add, remove));
+      return save((s) => applyDays(s, add, remove));
     },
     'PUT /api/settings': (body) => {
       const settings = validSettings(body);

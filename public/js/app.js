@@ -1,9 +1,9 @@
 import {
   BACKUP_FORMAT, CALENDAR_FORMAT, COUNTING_MODES, SCOPES, ValidationError,
-  applyDaysOff, balance, createCalendar, diffDays, iso, isDate, parseCalendarFile, periods, workload, range, streak, yearOf, daysInMonth,
+  applyDays, balance, createCalendar, diffDays, iso, isDate, parseCalendarFile, periods, workload, range, streak, yearOf, daysInMonth,
 } from './core.js';
-import { lcdDate, listDate, longDate, monthTitle, setLanguage, shortDate, t, weekLetters } from './i18n.js';
-import { monthSvg, yearSvg } from './rack.js';
+import { listDate, longDate, monthTitle, setLanguage, shortDate, t, weekLetters } from './i18n.js';
+import { allowanceSvg, monthSvg, workSvg, yearMeterSvg, yearSvg } from './rack.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const app = $('#app');
@@ -71,12 +71,12 @@ async function change(method, url, body, message = t('saved')) {
 }
 
 let toastTimer;
-function toast(message, bad = false) {
+function toast(message, bad = false, ms = bad ? 5000 : 1800) {
   const el = $('#toast');
   el.textContent = message;
   el.className = bad ? 'show bad' : 'show';
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.className = ''; }, bad ? 5000 : 1800);
+  toastTimer = setTimeout(() => { el.className = ''; }, ms);
 }
 function describe(err) {
   if (err instanceof ApiError || err instanceof ValidationError) return t(err.code, err.params ?? {});
@@ -110,7 +110,7 @@ function route() {
 }
 
 function render() {
-  ({ month: renderMonth, year: renderYear, settings: renderSettings })[view.name]();
+  ({ month: () => renderMonth(), year: renderYear, settings: renderSettings })[view.name]();
 }
 
 /* ---------- shared pieces ---------- */
@@ -129,8 +129,7 @@ const nav = (title, attrs = '', extra = '') => `<div class="nav ${extra && 'top'
   ${attrs ? `<button class="tag" ${attrs}>${esc(title)}</button>` : `<h1 class="tag">${esc(title)}</h1>`}
   <button class="tag" data-step="1" aria-label="${t('following')}">${arrow(1)}</button>${extra}</div>`;
 const corner = (year) => `${todayButton()}<button class="tag" data-go="#/settings/${year}" aria-label="${t('settings')}" title="${t('settings')}" ${edit ? 'disabled' : ''}>${gear}</button>`;
-const lcd = (title, a, b, cls = '') => `<div class="unit"><div class="lcd ${cls}" aria-live="polite"><p>${esc(title)}</p>
-  ${a ? `<dl>${[a, b].map(([value, label]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>` : ''}</div></div>`;
+const legend = () => `<ul class="legend"><li class="off">${t('legend.off')}</li><li class="holiday">${t('legend.holiday')}</li><li class="rest">${t('legend.rest')}</li></ul>`;
 const offlineTag = () => (offline ? `<div class="tags"><p class="tag warn">${t('offline')}</p></div>` : '');
 const dock = (html) => `<div class="dock"><div class="unit">${html}</div></div>`;
 const coveredDays = (list) => new Set(list.flatMap((p) => p.naturalDates));
@@ -144,40 +143,59 @@ function pending() {
   return { add, remove };
 }
 
-function renderMonth() {
-  const { year, month } = view;
-  const today = localToday();
+/** The part that slides: one month's sockets and cables. */
+function monthPane(year, month) {
   const { add, remove } = pending();
-  const shown = edit ? applyDaysOff(state, add, remove) : state;
+  const shown = edit ? applyDays(state, add, remove) : state;
   const cal = createCalendar(shown);
-  const list = periods(shown, cal);
+  return `<div class="rack ${edit ? 'editing' : ''}">${monthSvg({ year, month, cal, today: localToday(), loose: new Set(add), covered: coveredDays(periods(shown, cal)) })}</div>`;
+}
+
+/** What stays put under the sockets: the WORK unit and the notes about the month. */
+function monthFoot(year, month) {
+  const { add, remove } = pending();
+  const shown = edit ? applyDays(state, add, remove) : state;
+  const cal = createCalendar(shown);
   const first = iso(year, month, 1);
   const last = iso(year, month, daysInMonth(year, month));
   const work = workScope === 'year' ? workload(cal, `${year}-01-01`, `${year}-12-31`, workRest) : workload(cal, first, last, workRest);
-  work.scope = workScope;
-  work.restDays = workRest;
-  work.label = t(workScope === 'year' ? 'workYear' : 'workMonth', { ...work, year });
+  const label = t(workScope === 'year' ? 'workYear' : 'workMonth', { ...work, year });
+  return `${workSvg({ ...work, label, scope: workScope, restDays: workRest, month })}
+    ${edit ? editTags(shown, cal, add, remove) : monthTags(periods(shown, cal), first, last, year)}`;
+}
+
+function renderMonth(ready) {
+  const { year, month } = view;
+  const { add, remove } = pending();
   const focused = document.activeElement?.closest?.('[data-date]')?.dataset.date;
   const focusedWork = ['work', 'work-rest'].find((id) => document.activeElement?.id === id);
 
   app.innerHTML = `${nav(monthTitle(year, month), `data-go="#/year/${year}"`, corner(year))}
-    ${edit ? editLcd(shown, add, remove) : balanceLcd(state, year)}
+    ${meter(edit ? applyDays(state, add, remove) : state, add, remove)}
     ${offlineTag()}
-    <div id="rack" class="${edit ? 'editing' : ''}">${monthSvg({ year, month, cal, today, loose: new Set(add), covered: coveredDays(list), work })}</div>
-    ${edit ? editTags(shown, cal, add, remove) : monthTags(list, cal, today, first, last)}
+    <div id="stage"><div id="track"><div>${ready ? '' : monthPane(year, month)}</div></div></div>
+    <div id="foot">${monthFoot(year, month)}</div>
     ${edit ? editDock(add, remove) : ''}`;
+  if (ready) $('#track > div').append(...ready.childNodes);
   if (focused) $(`[data-date="${focused}"]`)?.focus({ preventScroll: true });
   if (focusedWork) $(`#${focusedWork}`).focus({ preventScroll: true });
+  warm(edit ? [] : undefined);
 }
 
-function balanceLcd(source, year) {
-  const { left } = balance(source, year);
-  return lcd(t('left', { year }), [left.natural, t('natural', left.natural)], [left.working, t('working', left.working)]);
+/** Days left this year and, while editing, what the pending changes cost. */
+function meter(next, add, remove) {
+  const { year } = view;
+  const { left, allowance } = balance(next, year);
+  const before = balance(state, year).left.natural;
+  const cost = add.length || remove.length ? pendingCost(next, add, remove) : null;
+  const free = cost && !cost.natural && !cost.working;
+  const note = free ? t('free') : cost ? t(cost.back ? 'recovers' : 'spends', cost) : countdown();
+  return `<div class="meter" aria-live="polite"><p class="visually-hidden">${t('left', { ...left, year })}. ${note}</p>
+    ${allowanceSvg({ max: allowance.natural, left, before, title: t(cost ? 'meter' : 'meterYear', { year }), note, accent: cost && !cost.back })}</div>`;
 }
 
 /** What the pending changes cost, over every year they touch. */
-function editLcd(next, add, remove) {
-  if (!add.length && !remove.length) return balanceLcd(state, view.year);
+function pendingCost(next, add, remove) {
   const total = (source) => {
     const sum = { natural: 0, working: 0 };
     const years = new Set([...source.daysOff, ...add, ...remove].map(yearOf));
@@ -185,23 +203,29 @@ function editLcd(next, add, remove) {
     return sum;
   };
   const [before, after] = [total(state), total(next)];
-  let natural = after.natural - before.natural;
-  let working = after.working - before.working;
+  const natural = after.natural - before.natural;
+  const working = after.working - before.working;
   const back = natural <= 0 && working <= 0;
-  if (back) { natural = -natural; working = -working; }
-  const only = add.length + remove.length === 1 ? ` · ${lcdDate([...add, ...remove][0])}` : '';
-  return lcd(t(back ? 'recovers' : 'spends') + only, [natural, t('natural', natural)], [working, t('working', working)]);
+  return back ? { back, natural: -natural, working: -working } : { back, natural, working };
+}
+
+/** How long until the next day off; nothing while you are already off or have none planned. */
+function countdown() {
+  const today = localToday();
+  const cal = createCalendar(state);
+  const next = cal.isOff(today) ? null : state.daysOff.find((d) => d > today && cal.isOff(d));
+  return next ? t('next', diffDays(today, next)) : '';
 }
 
 function editTags(next, cal, add, remove) {
-  if (!add.length && !remove.length) return `<p class="hint">${t('hint')}</p>`;
+  if (!add.length && !remove.length) return `<p class="hint">${t('hintEdit')}</p>`;
   const run = edit.last && streak(cal, edit.last);
   const { left } = balance(next, edit.last ? yearOf(edit.last) : view.year);
   const over = left.natural < 0 || left.working < 0;
   return `<div class="tags">
     ${run ? `<p class="tag off">${t('streak', { length: run.length, from: shortDate(run.start), to: shortDate(run.end) })}</p>` : ''}
-    <p class="tag ${over ? 'warn' : ''}">${t(over ? 'over' : 'after', left)}</p></div>
-    <p class="hint">${t('hint')}</p>`;
+    ${over ? `<p class="tag warn">${t('over', left)}</p>` : ''}</div>
+    <p class="hint">${t('hintEdit')}</p>`;
 }
 
 function editDock(add, remove) {
@@ -210,41 +234,133 @@ function editDock(add, remove) {
   return dock(`<button class="secondary" id="cancel">${t('cancel')}</button><button class="primary" id="confirm" ${n ? '' : 'disabled'}>${label}</button>`);
 }
 
-function monthTags(list, cal, today, first, last) {
+function monthTags(list, first, last, year) {
   const here = list.filter((p) => p.start <= last && p.end >= first);
-  const next = list.find((p) => p.days.at(-1) >= today);
-  let status = t('noNext');
-  if (cal.isOff(today)) status = t('offToday');
-  else if (next) status = t('next', diffDays(today, next.days.find((d) => d >= today)));
-  return `<div class="tags">
-    ${here.map((p) => `<button class="tag off" data-period="${p.id}">${p.days.length === 1 && p.start === p.end ? shortDate(p.start) : `${shortDate(p.start)} – ${shortDate(p.end)}`}: ${t('cost', p)}${p.override ? ` (${t('period.corrected')})` : ''}</button>`).join('')}
-    ${state.years[view.year] ? '' : `<button class="tag warn" data-go="#/settings/${view.year}">${t('noCalendar', { year: view.year })}</button>`}
-    <p class="tag">${status}</p></div>
-    <ul class="legend"><li>${t('legend.off')}</li><li class="holiday">${t('legend.holiday')}</li><li class="rest">${t('legend.rest')}</li></ul>
-    ${next || offline ? '' : `<p class="hint">${t('hint')}</p>`}`;
+  const tags = `${here.map((p) => `<button class="tag off" data-period="${p.id}">${p.days.length === 1 && p.start === p.end ? shortDate(p.start) : `${shortDate(p.start)} – ${shortDate(p.end)}`}: ${t('cost', p)}${p.override ? ` (${t('period.corrected')})` : ''}</button>`).join('')}
+    ${state.years[year] ? '' : `<button class="tag warn" data-go="#/settings/${year}">${t('noCalendar', { year })}</button>`}`.trim();
+  return `${tags && `<div class="tags">${tags}</div>`}
+    ${legend()}
+    ${list.length || offline ? '' : `<p class="hint">${t('hint')}</p>`}`;
 }
 
 function setDays(dates, off) {
   edit ??= { changes: new Map(), last: null };
-  const saved = new Set(state.daysOff);
   const cal = createCalendar(state);
   for (const date of dates) {
-    if (!cal.isWorkday(date)) continue;
-    if (saved.has(date) === off) edit.changes.delete(date);
+    // a slide that starts on a working day leaves weekends and holidays alone, and the other way round
+    if (cal.isWorkday(date) !== cal.isWorkday(dates[0])) continue;
+    if (cal.isPlugged(date) !== off) edit.changes.delete(date);
     else edit.changes.set(date, off);
     edit.last = date;
   }
 }
-const isOffNow = (date) => edit?.changes.get(date) ?? state.daysOff.includes(date);
+const isOffNow = (date) => edit?.changes.get(date) ?? !createCalendar(state).isPlugged(date);
 
-/* Tap a port to flip it; slide over several to give them all the same state. The first change
-   opens the confirmation bar, and undoing every change closes it again. */
-let drag = null; // { from, to, off, base, active }
+/* ---------- gestures ---------- */
+
+/* Nothing marked yet: sliding sideways moves the month with the finger and the next one peeks in.
+   Letting go past a third of the way, or with a flick, changes month; otherwise it springs back. */
+const GAP = 10; // between two months, in px
+const SLIDE_MS = 260;
+let swipe = null; // { id, x, y, dx, width, active, side, speed, at }
+let landing = null; // finishes the slide in progress at once
+let swallowClick = false; // the click a mouse sends after dragging
+const monthAt = (side) => {
+  const m = view.year * 12 + view.month - 1 + side;
+  return { year: Math.floor(m / 12), month: (m % 12) + 1 };
+};
+
+/** Put the month before or after next to the current one, just out of sight. */
+function peek(side) {
+  const id = side < 0 ? 'peek-before' : 'peek-after';
+  if ($(`#${id}`)) return;
+  const { year, month } = monthAt(side);
+  const pane = document.createElement('div');
+  pane.id = id;
+  pane.className = 'peek';
+  pane.inert = true;
+  pane.style.left = `calc(${side * 100}% + ${side * GAP}px)`;
+  pane.innerHTML = monthPane(year, month);
+  $('#track').append(pane);
+}
+/** Drawing a month takes a few frames, so have both neighbours ready before a finger asks for them. */
+let warming;
+function warm(sides = [-1, 1]) {
+  clearTimeout(warming);
+  if (!sides.length) return;
+  warming = setTimeout(() => {
+    if (edit || swipe?.active || landing || view.name !== 'month' || !$('#track')) return;
+    peek(sides[0]);
+    warm(sides.slice(1));
+  }, 120);
+}
+
+function slideTo(side, ms = SLIDE_MS) {
+  const track = $('#track');
+  track.classList.add('sliding');
+  const width = track.clientWidth + GAP;
+  const target = monthAt(side);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) ms = 0;
+  $('.nav [data-go^="#/year"]').textContent = monthTitle(target.year, target.month);
+  track.getBoundingClientRect(); // start the transition from where the finger left it
+  track.style.transition = `transform ${ms}ms cubic-bezier(.2, .8, .3, 1)`;
+  track.style.transform = `translateX(${-side * width}px)`;
+  const timer = setTimeout(() => landing?.(), ms);
+  landing = () => {
+    clearTimeout(timer);
+    landing = null;
+    if (!track.isConnected) return; // something else was drawn meanwhile
+    if (side) {
+      history.pushState(null, '', monthHash(target.year, target.month));
+      view = { name: 'month', ...target };
+      renderMonth($(side < 0 ? '#peek-before' : '#peek-after'));
+    } else {
+      track.removeAttribute('style');
+      track.classList.remove('sliding');
+      warm();
+    }
+  };
+}
+
+function moveSwipe(e) {
+  let dx = e.clientX - swipe.x;
+  if (!swipe.active) {
+    if (Math.abs(dx) < 8 || Math.abs(dx) <= Math.abs(e.clientY - swipe.y)) return;
+    swipe.active = true;
+    $('#track').classList.add('sliding');
+    swipe.x += Math.sign(dx) * 8; // no jump when it starts to move
+    swipe.width = $('#track').clientWidth + GAP;
+    dx = e.clientX - swipe.x;
+  }
+  const now = performance.now();
+  if (now > swipe.at) swipe.speed = (dx - swipe.dx) / (now - swipe.at) * 0.7 + swipe.speed * 0.3;
+  swipe.at = now;
+  swipe.dx = Math.max(-swipe.width, Math.min(swipe.width, dx));
+  const side = dx < 0 ? 1 : -1;
+  if (dx && side !== swipe.side) peek(swipe.side = side);
+  $('#track').style.transform = `translateX(${swipe.dx}px)`;
+  const { year, month } = monthAt(Math.abs(swipe.dx) > swipe.width / 2 ? side : 0);
+  const title = $('.nav [data-go^="#/year"]');
+  if (title.textContent !== monthTitle(year, month)) title.textContent = monthTitle(year, month);
+}
+
+function endSwipe(cancelled) {
+  const { active, dx, width, side, speed, at } = swipe;
+  swipe = null;
+  if (!active || !$('#track')) return;
+  swallowClick = true;
+  const flick = performance.now() - at < 80 ? speed : 0; // px per ms; a finger that stopped is no flick
+  const turn = !cancelled && (Math.abs(flick) > 0.35 ? Math.sign(flick) === Math.sign(dx) : Math.abs(dx) > width / 3);
+  slideTo(turn ? side : 0);
+}
+
+/* Tap a port to flip it. Once one is marked, slide over others to give them all the same state.
+   The first change opens the confirmation bar, and undoing every change closes it again. */
+let drag = null; // { from, to, off, base }
 let settledAt = 0;
-const dateAt = (e) => document.elementFromPoint(e.clientX, e.clientY)?.closest?.('#rack [data-date]')?.dataset.date;
+const dateAt = (e) => document.elementFromPoint(e.clientX, e.clientY)?.closest?.('#stage [data-date]')?.dataset.date;
 
 function dragTo(date) {
-  drag.active = true;
   drag.to = date;
   edit = { changes: new Map(drag.base), last: null };
   setDays(date < drag.from ? range(date, drag.from).reverse() : range(drag.from, date), drag.off);
@@ -258,30 +374,50 @@ function settle() {
 }
 
 app.addEventListener('pointerdown', (e) => {
-  if (offline || !e.isPrimary || e.button !== 0) return;
+  if (!e.isPrimary || e.button !== 0) return;
+  swallowClick = false;
+  landing?.();
+  if (view.name !== 'month' || !e.target.closest('#stage, #foot')) return;
+  if (!edit) {
+    swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, active: false, side: 0, speed: 0, at: performance.now() };
+    return;
+  }
   const date = dateAt(e);
-  if (!date || !createCalendar(state).isWorkday(date)) return;
-  drag = { from: date, to: date, off: !isOffNow(date), base: new Map(edit?.changes), active: false };
-  if (edit) dragTo(date); // otherwise wait: this may be the start of a scroll
+  if (offline || !date || e.target.closest('[data-holiday]')) return; // that label tells its name
+  drag = { from: date, to: date, off: !isOffNow(date), base: new Map(edit.changes) };
+  dragTo(date);
 });
 addEventListener('pointermove', (e) => {
+  if (swipe?.id === e.pointerId) moveSwipe(e);
   if (!drag) return;
   const date = dateAt(e);
   if (date && date !== drag.to) dragTo(date);
 });
 for (const type of ['pointerup', 'pointercancel']) {
-  addEventListener(type, () => {
-    if (drag?.active) settle();
+  addEventListener(type, (e) => {
+    if (swipe?.id === e.pointerId) endSwipe(type === 'pointercancel');
+    if (drag) settle();
     drag = null;
   });
 }
+app.addEventListener('click', (e) => {
+  if (swallowClick) e.stopImmediatePropagation();
+  swallowClick = false;
+}, true);
 
 function togglePort(date) {
-  if (offline || !createCalendar(state).isWorkday(date)) return;
+  if (offline) return;
   setDays([date], !isOffNow(date));
   if (edit.changes.size) renderMonth();
   else settle();
 }
+/** Say which public holiday it is. */
+function nameHoliday(date) {
+  const h = createCalendar(state).holiday(date);
+  document.activeElement?.blur(); // a focus ring here would look like one more kind of day
+  toast(`${shortDate(date)}: ${h.name || t('legend.holiday')} (${t(`scope.${h.scope}`).toLowerCase()})`, false, 3200);
+}
+
 function toggleWork() {
   workScope = workScope === 'year' ? 'month' : 'year';
   localStorage.setItem('unplug-work', workScope);
@@ -330,10 +466,13 @@ function openPeriod(id) {
 function renderYear() {
   const { year } = view;
   const cal = createCalendar(state);
-  const p = workload(cal, `${year}-01-01`, `${year}-12-31`, true);
-  app.innerHTML = `${nav(String(year), '', corner(year))}${lcd(t('yearTitle', { year }), [p.plugged, t('plugged')], [p.total - p.plugged, t('unplugged')], 'wide')}
+  const months = Array.from({ length: 12 }, (_, i) => workload(cal, iso(year, i + 1, 1), iso(year, i + 1, daysInMonth(year, i + 1)), true));
+  const plugged = months.reduce((n, m) => n + m.plugged, 0);
+  app.innerHTML = `${nav(String(year), '', corner(year))}
+    <div class="meter"><p class="visually-hidden">${year}. ${t('plugged')}: ${plugged}</p>${yearMeterSvg({ title: t('yearTitle', { year }), note: t('yearNote'), months })}</div>
     ${offlineTag()}
-    <div>${yearSvg({ year, cal, today: localToday(), covered: coveredDays(periods(state, cal)) })}</div>`;
+    <div>${yearSvg({ year, cal, today: localToday(), covered: coveredDays(periods(state, cal)) })}</div>
+    ${legend()}`;
 }
 
 /* ---------- settings ---------- */
@@ -482,6 +621,8 @@ function renderLogin(error = '') {
 /* ---------- events ---------- */
 
 app.addEventListener('click', (e) => {
+  const named = e.target.closest('[data-holiday]');
+  if (named) return nameHoliday(named.dataset.holiday);
   const el = e.target.closest('[data-date], [data-month], [data-go], [data-step], [data-period], [data-remove], [id]');
   if (!el || el.disabled) return;
   const d = el.dataset;
@@ -495,8 +636,10 @@ app.addEventListener('click', (e) => {
     change('PUT', '/api/calendar', { ...calendar, holidays: calendar.holidays.filter((h) => h.date !== d.remove) }).then((ok) => ok && renderSettings());
   } else if (d.step) {
     if (view.name === 'month') {
-      const m = view.year * 12 + view.month - 1 + +d.step;
-      go(monthHash(Math.floor(m / 12), (m % 12) + 1));
+      const { year, month } = monthAt(+d.step);
+      if (edit) return go(monthHash(year, month));
+      peek(+d.step);
+      slideTo(+d.step);
     } else go(`#/${view.name}/${view.year + +d.step}`);
   } else if (Object.hasOwn(buttons, el.id)) { e.preventDefault(); buttons[el.id](); }
 });

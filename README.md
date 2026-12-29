@@ -8,9 +8,11 @@ A small self-hosted PWA that keeps two counts at once, calendar days and working
 |---|---|---|
 | ![Month view](public/screenshots/month.png) | ![Unplugging a day](public/screenshots/unplug.png) | ![Year view](public/screenshots/year.png) |
 
-- Tap a cable to take the day off, or drag to pull several.
+- Swipe to change month. Tap a cable to take the day off, then slide over others to pull several.
 - See what it costs, what is left and how many days in a row you get before saving.
 - Every cable ends in the WORK unit, whose LED bar shows the share of days you work, in the year or the month. Flip its switch to count weekends too.
+- Work a weekend or a public holiday? Plug it in: it counts as worked and never touches your allowance.
+- Tap the label of a public holiday to see its name.
 - English and Spanish. Installable, and readable offline.
 - No dependencies, no build step, no tracking. One container, one JSON file.
 
@@ -68,7 +70,7 @@ Working days are the cables you pull. Calendar days depend on the mode you choos
 | Monday to Friday | 7 | 7 | 5 |
 | Friday and the next Monday | 4 | 4 | 2 |
 
-If your company counted a period differently, tap its yellow label and write their numbers.
+If your company counted a period differently, tap its label under the rack and write their numbers.
 
 This is a calculator, not legal advice: your contract or collective agreement has the last word.
 

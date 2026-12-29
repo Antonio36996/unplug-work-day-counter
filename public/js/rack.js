@@ -7,12 +7,13 @@ export const MONTH_COLORS = [
   '#4b7bec', '#38a9e8', '#27c3b4', '#4fc963', '#a4d63a', '#f7d72e',
   '#ffa21f', '#ff5a2b', '#ee3d55', '#d8479b', '#a457d1', '#6f63e0',
 ];
-const C = { off: '#ffd84a', holiday: '#f2694c', rest: '#8b9492', paper: '#f4f4ee', ink: '#161616', hole: '#08090a', led: '#3ddc78' };
+const C = { panel: '#22272a', cut: '#f2694c', rest: '#4a5355', dim: '#b4bcb9', paper: '#f4f4ee', ink: '#161616', hole: '#08090a', led: '#3ddc78' };
 
 const X0 = 8; // the drawing uses the 390-wide phone frame; rails take 8 px per side
 const COL = (i) => 86 + i * 36.4;
 const ROW = 69;
 const DEVICE = 84;
+const MAX_ROWS = 6; // weeks a month can touch
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const rect = (x, y, w, h, fill, extra = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" ${extra}/>`;
@@ -22,10 +23,24 @@ const unit = (y, h) => rect(X0, y, 374, h - 3, 'url(#panel)', 'rx="2"');
 const screw = (x, y) => `<circle cx="${x}" cy="${y}" r="4" fill="#9ba19f"/><path d="M${x - 2.5} ${y - 2.5}l5 5m0-5l-5 5" stroke="#3a4042" stroke-width="1.4"/>`;
 const svg = (h, body, attrs = '') => `<svg viewBox="${X0} 0 374 ${h}" ${attrs}>${defs}${body}</svg>`;
 
-const cage = (x, y) => rect(x - 15, y + 5, 30, 18, '#7f8786', 'rx="1"') + rect(x - 12.5, y + 7.5, 25, 13, C.hole);
+/**
+ * Months own the colours, so days differ by the shape of their label: solid for work, just an
+ * outline for time off, striped for public holidays and faded for rest days.
+ */
+const labelKind = (cal, date, covered) =>
+  cal.holiday(date) ? 'holiday' : cal.isOff(date) || covered.has(date) ? 'off' : cal.isRestWeekday(date) ? 'rest' : 'on';
 
-function jack(x, y, { lit, bright }) {
-  let s = rect(x - 15, y, 30, 28, bright ? '#dfe3e1' : '#9aa1a0', 'rx="1"');
+function label(x, y, day, kind) {
+  if (kind === 'off') return rect(x - 13, y + 1, 26, 13, C.panel, `rx="1" stroke="${C.paper}" stroke-width="2"`) + text(x, y + 12.3, 13, day, C.paper);
+  let s = rect(x - 14, y, 28, 15, kind === 'rest' ? C.rest : C.paper, 'rx="1"');
+  if (kind === 'holiday') {
+    for (const dx of [-13.4, -10.4, 7.4, 10.4]) s += `<path d="M${x + dx} ${y + 15}l1.4 -15h1.6l-1.4 15z" fill="${C.ink}"/>`;
+  }
+  return s + text(x, y + 12.3, kind === 'holiday' ? 12 : 13, day, kind === 'rest' ? '#c9d0ce' : C.ink);
+}
+
+function jack(x, y, { lit, bright, faded }) {
+  let s = rect(x - 15, y, 30, 28, bright ? '#dfe3e1' : faded ? '#6b7573' : '#9aa1a0', 'rx="1"');
   s += `<path d="M${x - 11.5} ${y + 25}v-16h6v-5h11v5h6v16z" fill="${C.hole}"/>`;
   for (let i = 0; i < 6; i++) s += `<path d="M${x - 7.5 + i * 3} ${y + 25}v-7" stroke="#d9b13b" stroke-width="1.2"/>`;
   const led = lit ? C.led : '#4c5453';
@@ -55,9 +70,9 @@ const strap = (side, y, count, pitch) => {
 
 /** How a day looks: plugged in, unplugged, holiday or rest day. */
 export function dayKind(cal, date) {
+  if (cal.isPlugged(date)) return 'on';
   if (cal.isOff(date)) return 'off';
-  if (cal.holiday(date)) return 'holiday';
-  return cal.isWorkday(date) ? 'on' : 'rest';
+  return cal.holiday(date) ? 'holiday' : 'rest';
 }
 
 /**
@@ -66,13 +81,13 @@ export function dayKind(cal, date) {
  * @param {Set<string>} o.loose dates being unplugged right now (plug drawn hanging)
  * @param {Set<string>} o.covered rest days swallowed by a period of time off
  */
-export function monthSvg({ year, month, cal, today, loose, covered, work }) {
+export function monthSvg({ year, month, cal, today, loose, covered }) {
   const color = MONTH_COLORS[month - 1];
   const first = iso(year, month, 1);
   const offset = weekday(first) - 1;
   const total = daysInMonth(year, month);
   const rows = Math.ceil((offset + total) / 7);
-  const bottom = 15 + rows * ROW;
+  const bottom = 15 + MAX_ROWS * ROW; // the same height every month, so nothing below moves
   const at = (row, col) => {
     const n = row * 7 + col - offset;
     return n >= 0 && n < total ? addDays(first, n) : null;
@@ -83,7 +98,9 @@ export function monthSvg({ year, month, cal, today, loose, covered, work }) {
   const count = { left: 0, right: 0 };
   for (let r = 0; r < rows; r++) {
     const cols = [0, 1, 2, 3, 4, 5, 6].filter((c) => at(r, c) && cal.isPlugged(at(r, c)));
-    const goesLeft = (c) => c < (r % 2 ? 2 : 3);
+    let split = r % 2 ? 2 : 3;
+    while (cols.filter((c) => c >= split).length > 4) split++; // no more than four turns fit under a row
+    const goesLeft = (c) => c < split;
     const row = [];
     cols.filter(goesLeft).forEach((c, i) => row.push({ c, i, side: 'left', lane: count.left++ }));
     cols.filter((c) => !goesLeft(c)).reverse().forEach((c, i) => row.push({ c, i, side: 'right', lane: count.right++ }));
@@ -116,26 +133,30 @@ export function monthSvg({ year, month, cal, today, loose, covered, work }) {
       if (!date) continue;
       const x = COL(c);
       const kind = dayKind(cal, date);
-      const off = kind === 'off' || covered.has(date);
-      const label = off ? C.off : { on: C.paper, holiday: C.holiday, rest: C.rest }[kind];
       const holiday = cal.holiday(date);
       const spoken = [longDate(date), date === today && t('today'), t(`state.${kind}`), holiday?.name].filter(Boolean).join(', ');
-      const workday = cal.isWorkday(date);
-      let port = rect(x - 18, y + 1, 36, ROW - 5, 'transparent') + rect(x - 14, y + 4, 28, 15, label, 'rx="1"');
-      port += text(x, y + 16.3, 13, Number(date.slice(8)));
-      port += cal.isRestWeekday(date) ? cage(x, y + 22) : jack(x, y + 22, { lit: kind === 'on', bright: kind === 'off' });
+      const tab = label(x, y + 4, Number(date.slice(8)), labelKind(cal, date, covered));
+      let port = rect(x - 18, y + 1, 36, ROW - 5, 'transparent');
+      port += holiday ? `<g data-holiday="${date}">${rect(x - 18, y + 1, 36, 20, 'transparent')}${tab}</g>` : tab;
+      port += jack(x, y + 22, { lit: kind === 'on', bright: kind === 'off', faded: kind === 'rest' });
       if (date === today) port += rect(x - 16.5, y + 1.5, 33, 51, 'none', 'rx="3" stroke="#fff" stroke-width="2" class="today"');
-      panels += `<g data-date="${date}" ${workday ? `role="button" tabindex="0" aria-pressed="${kind === 'off'}"` : 'role="img"'} aria-label="${esc(spoken)}">${holiday ? `<title>${esc(holiday.name)}</title>` : ''}${port}</g>`;
+      panels += `<g data-date="${date}" role="button" tabindex="0" aria-pressed="${kind === 'off'}" aria-label="${esc(spoken)}">${holiday ? `<title>${esc(holiday.name)}</title>` : ''}${port}</g>`;
       if (kind === 'on') plugs += plug(x, y + 22, color);
       if (loose.has(date)) plugs += loosePlug(x, y + 46, color);
     }
   }
-  const body = panels + `<g pointer-events="none">${wires}${plugs}${straps}</g>` + workDevice(bottom, work, color);
-  return svg(bottom + DEVICE, body);
+  // Shorter months leave a gap that only the cables cross; keep them tied there too.
+  for (let r = rows; r < MAX_ROWS; r++) {
+    const y = 15 + r * ROW - 14;
+    straps += strap('left', y, count.left, pitch) + strap('right', y, count.right, pitch);
+  }
+  return svg(bottom, panels + `<g pointer-events="none">${wires}${plugs}${straps}</g>`);
 }
 
 /** The rack unit every cable ends in, with a LED bar showing the share of days that are plugged in. */
-function workDevice(y, { ratio, label, scope, restDays }, color) {
+export function workSvg({ ratio, label, scope, restDays, month }) {
+  const y = 0;
+  const color = MONTH_COLORS[month - 1];
   const LEDS = 36;
   const lit = Math.round(ratio * LEDS);
   let s = unit(y, DEVICE) + rect(12, y + 5, 366, 8, '#090b0c');
@@ -149,11 +170,63 @@ function workDevice(y, { ratio, label, scope, restDays }, color) {
     s += rect(35.5 + i * 8.9, y + 44.5, 6.6, 12, c, `rx="1" opacity="${i < lit ? 1 : 0.17}"`);
   }
   s += text(195, y + 74, 12, label, '#aeb7b4');
-  return `<g id="work" role="button" tabindex="0" aria-label="${esc(`${t('work')}: ${Math.round(ratio * 100)}%, ${label}. ${t('workToggle')}`)}">${s}</g>
+  return svg(DEVICE, `<g id="work" role="button" tabindex="0" aria-label="${esc(`${t('work')}: ${Math.round(ratio * 100)}%, ${label}. ${t('workToggle')}`)}">${s}</g>
     <g id="work-rest" role="switch" tabindex="0" aria-checked="${restDays}" aria-label="${esc(t('workRestToggle'))}">${rect(180, y + 13, 122, 26, 'transparent')}
       ${text(258, y + 34, 11, t('workRest'), restDays ? '#dfe4e2' : '#aeb7b4', 'text-anchor="end"')}
       ${rect(265, y + 23, 30, 14, C.hole, 'rx="2" stroke="#7c8785" stroke-width="1"')}
-      ${rect(restDays ? 280.5 : 267.5, y + 25, 12, 10, restDays ? color : '#7c8785', 'rx="1"')}</g>`;
+      ${rect(restDays ? 280.5 : 267.5, y + 25, 12, 10, restDays ? color : '#7c8785', 'rx="1"')}</g>`);
+}
+
+const METER = 97;
+const meterFrame = (title, note, noteColor) => unit(0, METER) + screw(18, 12) + screw(372, 12) + screw(18, METER - 15) + screw(372, METER - 15)
+  + text(34, 24, 14, title, '#dfe4e2', 'letter-spacing="2"') + text(356, 24, 11.5, note, noteColor, 'text-anchor="end"')
+  + rect(24, 32, 342, 28, C.hole, 'rx="2" stroke="#4c5558" stroke-width="1"');
+const counter = (x, label, n, fill, anchor) => `<text x="${x}" y="84" fill="${n < 0 ? '#ff8d72' : fill}" text-anchor="${anchor}"><tspan font-size="15">${esc(label)}</tspan><tspan font-size="27" dx="7">${n}</tspan></text>`;
+
+const MAX_LEDS = 60; // longer allowances share one LED between several days
+
+/**
+ * The unit that shows what is left to unplug, one numbered LED per calendar day of the allowance.
+ * Bright LEDs are working days left, dim ones go on up to the calendar days left.
+ * @param {object} o
+ * @param {number} o.max     calendar days in the whole allowance
+ * @param {object} o.left    { natural, working } with pending changes applied
+ * @param {number} o.before  calendar days left without them; the difference is highlighted
+ */
+export function allowanceSvg({ max, left, before, title, note, accent }) {
+  const x0 = 27;
+  const leds = Math.min(max, MAX_LEDS);
+  const days = max / leds; // per LED
+  const pitch = 336 / leds;
+  const width = pitch - Math.min(1.4, pitch * 0.2);
+  let s = meterFrame(title, note, accent ? '#ff8d72' : '#aeb7b4');
+  for (let i = 0; i < leds; i++) {
+    const day = (i + 1) * days;
+    const x = x0 + i * pitch;
+    const changed = day > Math.min(before, left.natural) && day <= Math.max(before, left.natural);
+    const [fill, opacity, ink] = changed ? [before > left.natural ? C.cut : C.led, 1, C.ink]
+      : day <= Math.min(left.working, left.natural) ? [C.paper, 1, C.ink]
+      : day <= left.natural ? [C.paper, 0.38, '#fff']
+      : [C.paper, 0.07, '#6d7674'];
+    s += rect(x, 35, width, 22, fill, `rx="1" opacity="${opacity}"`);
+    if (day > left.natural && day <= left.working) s += rect(x + 0.6, 35.6, width - 1.2, 20.8, 'none', `rx="1" stroke="${C.paper}" stroke-width="1.2"`);
+    if (pitch > 9.5) s += text(x + width / 2, 49, 7.8, i + 1, ink, 'text-anchor="middle" letter-spacing="-.3"');
+  }
+  s += counter(34, t('meter.working'), left.working, C.paper, 'start') + counter(356, t('meter.natural'), left.natural, C.dim, 'end');
+  return svg(METER, s, 'aria-hidden="true"');
+}
+
+/** The year's own unit: one LED per month, filled as far as that month is plugged in. */
+export function yearMeterSvg({ title, note, months }) {
+  let s = meterFrame(title, note, '#aeb7b4');
+  const sum = (key) => months.reduce((n, m) => n + m[key], 0);
+  months.forEach(({ plugged, total }, i) => {
+    const x = 27 + i * 28;
+    s += rect(x, 35, 26.6, 22, MONTH_COLORS[i], 'rx="1" opacity=".28"') + rect(x, 35, 26.6 * plugged / total, 22, MONTH_COLORS[i], 'rx="1"');
+    s += text(x + 13.3, 50.6, 12.5, plugged, '#fff', 'text-anchor="middle" stroke="#08090a" stroke-width="3" stroke-linejoin="round" paint-order="stroke"');
+  });
+  s += counter(34, t('plugged'), sum('plugged'), C.paper, 'start') + counter(356, t('unplugged'), sum('total') - sum('plugged'), C.dim, 'end');
+  return svg(METER, s, 'aria-hidden="true"');
 }
 
 export function yearSvg({ year, cal, today, covered }) {
@@ -169,9 +242,11 @@ export function yearSvg({ year, cal, today, covered }) {
       const date = iso(year, m, d);
       const kind = dayKind(cal, date);
       const x = 59 + (d - 1) * 10.35;
-      const off = kind === 'off' || covered.has(date);
-      g += rect(x - 4, y + 4, 8, 3.5, off ? C.off : { on: '#e9ebe6', holiday: C.holiday, rest: '#5d6664' }[kind]);
-      g += rect(x - 4.2, y + 10, 8.4, 9, off ? C.off : '#8a9190') + rect(x - 3, y + 11.5, 6, 6.5, C.hole);
+      const tab = labelKind(cal, date, covered);
+      if (tab === 'off') g += rect(x - 3.5, y + 3.5, 7, 4.5, 'none', `stroke="${C.paper}" stroke-width="1.2"`);
+      else if (tab === 'holiday') g += [-4, -1, 2].map((dx) => rect(x + dx, y + 2.9, 2, 5.7, C.paper)).join('');
+      else g += rect(x - 4, y + 2.9, 8, 5.7, tab === 'rest' ? C.rest : C.paper);
+      g += rect(x - 4.2, y + 10, 8.4, 9, tab === 'off' ? C.paper : tab === 'rest' ? '#59625f' : '#8a9190') + rect(x - 3, y + 11.5, 6, 6.5, C.hole);
       if (kind === 'on') g += rect(x - 2.8, y + 12, 5.6, 7, color, 'rx="1"') + rect(x - 1.7, y + 18, 3.4, 15, color) + rect(x - 1.7, y + 18, 1, 15, '#fff', 'opacity=".4"');
       if (date === today) g += rect(x - 5.2, y + 2.5, 10.4, 18, 'none', 'stroke="#fff" stroke-width="1.5" rx="1.5"');
     }
