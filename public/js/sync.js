@@ -101,7 +101,7 @@ export function createSync({ storage, send, hasServer, onChange, onReject }) {
     again = true;
     clearTimeout(timer);
     timer = null;
-    running ??= run(generation).finally(() => { running = null; });
+    if (!running) running = run(generation).finally(() => { running = null; });
     return running;
   }
 

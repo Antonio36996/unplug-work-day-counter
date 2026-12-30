@@ -178,7 +178,7 @@ function note() {
   return sync.online === false ? `<p class="tag warn">${t('offline', sync.pending)}</p>` : '';
 }
 const noteBox = () => `<div class="tags" id="note" role="status">${note()}</div>`;
-const dock = (html) => `<div class="dock"><div class="unit">${html}</div></div>`;
+const dock = (html) => `<div class="dock-room"></div><div class="dock"><div class="unit">${html}</div></div>`;
 const coveredDays = (list) => new Set(list.flatMap((p) => p.naturalDates));
 
 /* ---------- month ---------- */
@@ -283,7 +283,7 @@ function monthTags(list, first, last, year) {
 }
 
 function setDays(dates, off) {
-  edit ??= { changes: new Map(), last: null };
+  if (!edit) edit = { changes: new Map(), last: null };
   const cal = createCalendar(state);
   for (const date of dates) {
     // a slide that starts on a working day leaves weekends and holidays alone, and the other way round
@@ -542,7 +542,7 @@ function renderSettings() {
     <label><span class="visually-hidden">${t('set.language')}</span><select id="language">${option('', t('set.auto'), s.language ?? '')}${option('en', 'English', s.language)}${option('es', 'Español', s.language)}</select></label></section>
 
   <section class="card"><h2 id="look">${t('look')}</h2><p>${t('look.help')}</p>
-    <fieldset class="look" aria-labelledby="look">${unplugLook.all.map((l) => `<label>${t(`look.${l}`)}<input type="radio" name="look" value="${l}" ${l === unplugLook.choice ? 'checked' : ''}></label>`).join('')}</fieldset></section>
+    <fieldset class="look" aria-labelledby="look">${unplugLook.all.map((l) => `<label><input type="radio" name="look" value="${l}" ${l === unplugLook.choice ? 'checked' : ''}><span>${t(`look.${l}`)}</span></label>`).join('')}</fieldset></section>
 
   <form class="card" id="counting"><h2>${t('set.counting')}</h2><p>${t('set.countingHelp')}</p>
     <fieldset>${COUNTING_MODES.toSorted((a, b) => (b === 'fullWeeks') - (a === 'fullWeeks')).map((m) => `<label class="radio"><input type="radio" name="counting" value="${m}" ${m === s.counting ? 'checked' : ''}><span>${t(`count.${m}`)}<small>${t(`count.${m}.help`)}</small></span></label>`).join('')}</fieldset>

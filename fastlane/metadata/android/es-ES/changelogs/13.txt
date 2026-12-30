@@ -1,0 +1,1 @@
+Funciona también en móviles con un Android System WebView antiguo, donde salía la pantalla en blanco.

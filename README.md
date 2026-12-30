@@ -61,7 +61,7 @@ Behind Cloudflare Access, the app gets in with a service token:
 
 **Settings → Server** on the web lists the phones that sync and when they last did. Removing one stops its app at once. If the phone was lost, also delete its token and change `APP_PASSWORD`: both are stored on it.
 
-Build it with `gradle assembleRelease` in `android/`. On ARM machines, where Google ships no build tools, `android/build.sh` does it with the Debian ones.
+Download the APK from [Releases](https://github.com/Antonio36996/unplug-work-day-counter/releases/latest), for Android 8 or later, or build it with `gradle assembleRelease` in `android/`. On ARM machines, where Google ships no build tools, `android/build.sh` does it with the Debian ones.
 
 ## Add your holidays
 

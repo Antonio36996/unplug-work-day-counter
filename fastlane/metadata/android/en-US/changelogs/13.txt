@@ -1,0 +1,1 @@
+Works again on phones with an old Android System WebView, where it showed a blank screen.
