@@ -531,8 +531,33 @@ const option = (value, label, selected) => `<option value="${value}" ${value ===
 const number = (name, label, value, extra = '') => `<label>${label}<input name="${name}" type="number" inputmode="numeric" min="0" max="366" value="${value ?? ''}" ${extra}></label>`;
 const holidayRow = (h, action = '') => `<li><span>${listDate(h.date)}</span><span>${esc(h.name || t('legend.holiday'))}<small>${t(`scope.${h.scope}`)}</small></span>${action}</li>`;
 
-function renderSettings() {
+/** What was typed in the settings and not saved. The forms of one year mean nothing in another. */
+const formYear = { calendar: true, holiday: true };
+let drawnYear;
+function typed(saved) {
+  const isTyped = (el) => (el.matches('[type=radio], [type=checkbox]') ? el.checked !== el.defaultChecked
+    : el.tagName === 'SELECT' ? !el.selectedOptions[0]?.defaultSelected : el.value !== el.defaultValue);
+  return [...app.querySelectorAll('form[id]')]
+    .filter((form) => form !== saved && !(formYear[form.id] && drawnYear !== view.year))
+    .flatMap((form) => [...form.elements].filter((el) => el.name && isTyped(el))
+      .map(({ name, type, value, checked }) => ({ form: form.id, name, type, value, checked })));
+}
+function retype(fields) {
+  for (const f of fields) {
+    const box = f.type === 'radio' || f.type === 'checkbox';
+    const el = [...($(`form#${f.form}`)?.elements ?? [])].find((x) => x.name === f.name && (!box || x.value === f.value));
+    if (!el) continue;
+    if (box) el.checked = f.checked; else el.value = f.value;
+    const details = el.closest('details');
+    if (details) details.open = true;
+  }
+}
+
+/** `saved` is the form that has just been stored: only that one goes back to what is saved. */
+function renderSettings(saved) {
   const { year } = view;
+  const kept = typed(saved);
+  drawnYear = year;
   const s = state.settings;
   const calendar = state.years[year] ?? { name: '', allowance: null, holidays: [] };
   const place = $('#place')?.value ?? calendar.name;
@@ -578,6 +603,7 @@ function renderSettings() {
   ${android ? serverCard() : `<section class="card" id="devices">${devicesCard()}</section>
   <section class="card"><button class="btn plain" id="logout">${t('logout')}</button></section>`}
   <p class="about">${t('about', { author: 'Antonio36996' })}<br><a href="${SOURCE}" target="_blank" rel="noopener">${t('about.source')}</a></p></fieldset>`;
+  retype(kept);
   if (!android) loadDevices().catch(() => {}); // an ended session is noticed by the sync
 }
 
@@ -759,7 +785,7 @@ const buttons = {
     let data;
     try { data = JSON.parse(content); } catch { return toast(t('err.backup'), true); }
     if (data?.format !== BACKUP_FORMAT) return toast(t('err.backup'), true);
-    if (confirm(t('set.restoreConfirm')) && change({ type: 'restore', backup: data })) renderSettings();
+    if (confirm(t('set.restoreConfirm')) && change({ type: 'restore', backup: data })) { app.innerHTML = ''; renderSettings(); }
   }),
   async logout() {
     await sync.sync();
@@ -842,7 +868,7 @@ app.addEventListener('submit', async (e) => {
       app.innerHTML = '';
       await start();
     } catch (err) { renderLogin(describe(err)); }
-  } else if (await forms[form.id]?.(form)) renderSettings();
+  } else if (await forms[form.id]?.(form)) renderSettings(form);
 });
 
 addEventListener('hashchange', route);

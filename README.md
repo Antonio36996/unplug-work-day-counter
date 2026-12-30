@@ -51,7 +51,7 @@ The built-in login stays on in both cases, because the port is still open on you
 
 ## Android app
 
-The app carries the whole interface inside. On its own it keeps everything on the phone and asks for nothing. If you run a server, connect it in **Settings → Server** to see the same data everywhere. Three home screen widgets show the days left, this week's ports or just today's. The password and keys are encrypted with the phone's keystore. Plain `http` is only accepted for private addresses.
+The app carries the whole interface inside. On its own it keeps everything on the phone and asks for nothing. Days, calendars and settings are part of Android's own backup, if you have it on; the server's password and keys are not. If you run a server, connect it in **Settings → Server** to see the same data everywhere. Three home screen widgets show the days left, this week's ports or just today's. The password and keys are encrypted with the phone's keystore. Plain `http` is only accepted for private addresses.
 
 Behind Cloudflare Access, the app gets in with a service token:
 

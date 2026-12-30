@@ -1,0 +1,1 @@
+A backup is saved whole even if Android closes the app meanwhile. Settings you have typed are no longer lost when you change the language.

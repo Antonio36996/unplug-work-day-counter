@@ -7,6 +7,7 @@
     <string name="widget_week_help">This week\'s ports and the days you have left</string>
     <string name="widget_port">Today</string>
     <string name="widget_port_help">Today\'s port, plugged in or not</string>
+    <string name="save_failed">The file could not be saved. Try again.</string>
     <string name="widget_empty">Open Unplug to see your days here</string>
 
     <color name="panel">#22272a</color>

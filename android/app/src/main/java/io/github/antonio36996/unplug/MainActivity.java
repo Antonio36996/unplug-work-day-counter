@@ -11,6 +11,7 @@ import android.content.res.Configuration;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.DocumentsContract;
 import android.util.AtomicFile;
 import android.view.View;
 import android.webkit.JavascriptInterface;
@@ -22,6 +23,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Toast;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -54,7 +56,7 @@ public final class MainActivity extends Activity {
     private volatile Server candidate;
     private ValueCallback<Uri[]> picking;
     private int savingId;
-    private String savingText;
+    private AtomicFile savingFile; // on disk, because Android may end the app while the file picker is open
     private String look; // auto, light, dark or oled, as chosen in the page
 
     @Override
@@ -65,6 +67,7 @@ public final class MainActivity extends Activity {
         vault = new Vault(this);
         server = vault.load();
         stateFile = new AtomicFile(new File(getFilesDir(), "state.json"));
+        savingFile = new AtomicFile(new File(getFilesDir(), "saving.json"));
 
         web = new WebView(this);
         web.setDefaultFocusHighlightEnabled(false);
@@ -152,19 +155,41 @@ public final class MainActivity extends Activity {
         if (request == PICK_FILE && picking != null) {
             picking.onReceiveValue(uri == null ? null : new Uri[] {uri});
             picking = null;
-        } else if (request == SAVE_FILE && savingText != null) {
-            String text = savingText;
-            savingText = null;
-            if (uri == null) { // cancelled
-                reply(savingId, 200, "{}");
-                return;
-            }
+        } else if (request == SAVE_FILE) {
+            if (uri == null || save(uri)) reply(savingId, 200, "{}"); // null: cancelled
+            else if (savingId != 0) reply(savingId, 0, "err.file");
+            else Toast.makeText(this, R.string.save_failed, Toast.LENGTH_LONG).show(); // a new page, which asked for nothing
+            savingId = 0;
+            savingFile.delete();
+        }
+    }
+
+    /** Never leaves an empty file behind that looks like a backup. */
+    private boolean save(Uri uri) {
+        try {
+            byte[] text = savingFile.readFully();
             try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
-                out.write(text.getBytes(StandardCharsets.UTF_8));
-                reply(savingId, 200, "{}");
-            } catch (IOException | RuntimeException e) {
-                reply(savingId, 0, "err.file");
+                out.write(text);
             }
+            return true;
+        } catch (IOException | RuntimeException e) {
+            try {
+                DocumentsContract.deleteDocument(getContentResolver(), uri);
+            } catch (IOException | RuntimeException ignored) {
+                // some places do not let us delete
+            }
+            return false;
+        }
+    }
+
+    private static void write(AtomicFile file, String text) throws IOException {
+        FileOutputStream out = file.startWrite();
+        try {
+            out.write(text.getBytes(StandardCharsets.UTF_8));
+            file.finishWrite(out);
+        } catch (IOException e) {
+            file.failWrite(out);
+            throw e;
         }
     }
 
@@ -181,14 +206,7 @@ public final class MainActivity extends Activity {
 
         @JavascriptInterface
         public void save(String json) throws IOException {
-            FileOutputStream out = stateFile.startWrite();
-            try {
-                out.write(json.getBytes(StandardCharsets.UTF_8));
-                stateFile.finishWrite(out);
-            } catch (IOException e) {
-                stateFile.failWrite(out);
-                throw e;
-            }
+            write(stateFile, json);
         }
 
         @JavascriptInterface
@@ -290,13 +308,13 @@ public final class MainActivity extends Activity {
         public void saveFile(int id, String name, String text) {
             runOnUiThread(() -> {
                 savingId = id;
-                savingText = text;
                 Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                         .setType("application/json").putExtra(Intent.EXTRA_TITLE, name);
                 try {
+                    write(savingFile, text);
                     startActivityForResult(intent, SAVE_FILE);
-                } catch (ActivityNotFoundException e) {
-                    savingText = null;
+                } catch (IOException | ActivityNotFoundException e) {
+                    savingFile.delete();
                     reply(id, 0, "err.file");
                 }
             });

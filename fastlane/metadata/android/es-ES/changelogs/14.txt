@@ -1,0 +1,1 @@
+La copia de seguridad se guarda entera aunque Android cierre la app mientras tanto. Los ajustes que has escrito ya no se pierden al cambiar el idioma.

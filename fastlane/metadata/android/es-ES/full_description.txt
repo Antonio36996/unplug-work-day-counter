@@ -5,5 +5,5 @@ Unplug lleva dos cuentas a la vez, días naturales y laborables, para que no ten
 * Toca un cable para cogerte el día y mira lo que gasta antes de guardar.
 * Tres formas de contar, para convenios que cuentan los findes y para los que no.
 * Importa los festivos de tu pueblo desde un archivo JSON o CSV.
-* Sin cuenta, sin anuncios y sin rastreo. Todo se queda en tu móvil.
+* Sin cuenta, sin anuncios y sin rastreo. Tus días se quedan en tu móvil, y en la copia de seguridad de Android si la tienes activada.
 * Opcional: sincroniza con tu propio servidor de Unplug, que también es software libre.

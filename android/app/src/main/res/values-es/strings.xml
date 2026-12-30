@@ -6,5 +6,6 @@
     <string name="widget_week_help">Los puertos de esta semana y los días que te quedan</string>
     <string name="widget_port">Hoy</string>
     <string name="widget_port_help">El puerto de hoy, conectado o desconectado</string>
+    <string name="save_failed">No se ha podido guardar el archivo. Prueba otra vez.</string>
     <string name="widget_empty">Abre Unplug para ver aquí tus días</string>
 </resources>
